@@ -53,3 +53,6 @@ RUN printf '%s\n' 9p 9pnet 9pnet_virtio virtio virtio_ring virtio_pci \
 # UTF-8 locale for the shell (C.UTF-8 ships with libc, no locales package needed).
 RUN echo 'LANG=C.UTF-8' > /etc/default/locale && \
     ln -sf /etc/default/locale /etc/locale.conf
+
+# Colored prompt for root.
+COPY root.bashrc /root/.bashrc
