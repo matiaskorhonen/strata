@@ -1,0 +1,30 @@
+{
+  "name": "strata",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.4.1",
+  "engines": {
+    "node": "24.21.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:image": "node scripts/build-image.mjs debian",
+    "build:all": "pnpm install --frozen-lockfile && pnpm fetch:v86 && pnpm build:image && pnpm build",
+    "fetch:v86": "node scripts/fetch-v86-assets.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ghostty-web": "0.4.0",
+    "v86": "0.5.476"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
+  }
+}

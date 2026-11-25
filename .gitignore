@@ -1,0 +1,10 @@
+node_modules/
+dist/
+# Generated guest images and fetched v86 assets (build artefacts)
+public/images/
+public/bios/
+build/
+# Playwright
+test-results/
+playwright-report/
+.DS_Store
