@@ -100,9 +100,11 @@ file and a corrupted one, and check that the page cold boots each time.
 ## Continuous integration
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and
-every push to `main`, on `ubuntu-latest` x86_64 runners, where `linux/386`
-containers run natively (the workflow fails if a QEMU handler for i386 is
-registered). Node comes from `.node-version` and pnpm from `packageManager`.
+every push to `main`, on x86_64 runners, where `linux/386` containers run
+natively (the workflow fails if a QEMU handler for i386 is registered). The
+`image` job runs on `ubuntu-24.04` rather than `ubuntu-latest`: on the Ubuntu
+26.04 runner image, Docker's seccomp profile makes `socket()` fail for i386
+binaries, so `apt-get update` can't reach the mirrors. Node comes from `.node-version` and pnpm from `packageManager`.
 There are two jobs:
 
 | Job | Steps |
@@ -115,8 +117,8 @@ unchanged guest image and Rubies aren't rebuilt from scratch. The build
 scripts do this when `STRATA_DOCKER_CACHE` is set to a cache backend such as
 `type=gha`: each `docker build` then gets `--cache-from`/`--cache-to` with a
 scope per image, and `--load`. Unset (the default locally), they run a plain
-`docker build`. CI uses the default `docker` builder, which can export to the
-cache because the runners use the containerd image store. The export, 9p
+`docker build`. CI sets a `docker-container` buildx builder as the default
+so `docker build` can export to the cache. The export, 9p
 conversion and saved state are redone on every run. Both Dockerfiles run
 `apt-get update --error-on=any`, so an unreachable or changed bookworm mirror
 fails at the fetch with the mirror's error rather than later as a missing
