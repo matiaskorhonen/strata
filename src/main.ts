@@ -1,3 +1,7 @@
+import "@fontsource/monaspace-neon/400.css";
+import "@fontsource/monaspace-neon/400-italic.css";
+import "@fontsource/monaspace-neon/700.css";
+import "@fontsource/monaspace-neon/700-italic.css";
 import { FitAddon, init, Terminal } from "ghostty-web";
 import { V86 } from "v86";
 import v86WasmUrl from "v86/build/v86.wasm?url";
@@ -8,13 +12,23 @@ import "./style.css";
 const base = import.meta.env.BASE_URL;
 const guest = debian;
 
-await init();
+const FONT_FAMILY = '"Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+const FONT_SIZE = 14;
+
+// ghostty-web measures the cell size once when the terminal opens, so the web
+// font must be loaded by then or the grid is sized for the fallback font.
+await Promise.all([
+  init(),
+  ...["", "bold ", "italic ", "italic bold "].map((style) =>
+    document.fonts.load(`${style}${FONT_SIZE}px "Monaspace Neon"`).catch(() => []),
+  ),
+]);
 
 const term = new Terminal({
-  fontSize: 14,
+  fontSize: FONT_SIZE,
   cursorBlink: true,
   scrollback: 10000,
-  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  fontFamily: FONT_FAMILY,
   theme: { background: "#101216", foreground: "#d8dee9" },
 });
 const fit = new FitAddon();
