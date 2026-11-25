@@ -10,4 +10,9 @@ body {
 #terminal {
   position: fixed;
   inset: 8px;
+  /* ghostty-web makes this element contenteditable to receive input, and
+     Safari then draws its own caret the full height of the canvas inside.
+     The terminal draws its own cursor, so hide the native one. */
+  caret-color: transparent;
+  outline: none;
 }
