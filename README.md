@@ -98,6 +98,7 @@ v86.lock.json              Pinned v86 commit and checksums of fetched files
 | SeaBIOS image (`bios/seabios.bin`) | v86 commit `9457e7a…`, SHA-256 `73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98` |
 | VGA BIOS image (`bios/vgabios.bin`) | v86 commit `9457e7a…`, SHA-256 `a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880` |
 | ghostty-web | `0.4.0` |
+| Terminal font (`@fontsource/monaspace-neon`) | `5.3.0` (Monaspace Neon) |
 | Guest base image | `i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f` |
 | Guest kernel | `linux-image-686` from bookworm at build time (6.1.0-56-686 when last built) |
 | Python for image tools | `python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b` |
