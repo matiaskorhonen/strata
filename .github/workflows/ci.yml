@@ -95,7 +95,34 @@ jobs:
 
       - run: pnpm fetch:v86
       - run: pnpm test:ruby
+      # build:image skips the export and 9p conversion (several minutes of
+      # copy-to-sha256.py) when build/images/debian/conversion.json matches
+      # the image ID and conversion tools. Restore the newest conversion; the
+      # script checks whether it still matches and redoes it if not.
+      - name: Restore the 9p conversion
+        id: restore-9p
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/images/debian/conversion.json
+            public/images/debian/fs.json
+            public/images/debian/flat
+          # Never an exact match: the real key is only known after the build.
+          key: 9p-debian-restore
+          restore-keys: 9p-debian-
       - run: pnpm build:image
+      - name: Read the 9p conversion key
+        id: key-9p
+        run: echo "key=9p-debian-$(jq -r .key build/images/debian/conversion.json)" >> "$GITHUB_OUTPUT"
+      - name: Save the 9p conversion
+        if: steps.key-9p.outputs.key != steps.restore-9p.outputs.cache-matched-key
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/images/debian/conversion.json
+            public/images/debian/fs.json
+            public/images/debian/flat
+          key: ${{ steps.key-9p.outputs.key }}
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e

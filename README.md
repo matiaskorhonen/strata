@@ -43,7 +43,7 @@ which runs, in order:
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
-| `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
+| `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
 | `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks and runs the Vite production build into `dist/`. |
 
@@ -119,11 +119,17 @@ scripts do this when `STRATA_DOCKER_CACHE` is set to a cache backend such as
 by `BUILDX_BUILDER`) with `--cache-from`/`--cache-to`, a scope per image, and
 `--load`. Unset (the default locally), they run a plain `docker build`. CI
 uses a `docker-container` buildx builder, since the default `docker` driver on
-its runners can't export a cache. The export, 9p
-conversion and saved state are redone on every run. Both Dockerfiles run
-`apt-get update --error-on=any`, so an unreachable or changed bookworm mirror
-fails at the fetch with the mirror's error rather than later as a missing
-package. When the e2e tests fail, the Playwright HTML report and traces are
+its runners can't export a cache.
+
+The job also caches the 9p conversion (`fs.json`, `flat/` and
+`build/images/debian/conversion.json`), keyed on the conversion key described
+under `pnpm build:image`. It restores the newest one before the build, and
+saves a new one only when the conversion actually ran. The saved state is
+still rebuilt on every run, which also checks that the image boots.
+
+Both Dockerfiles run `apt-get update --error-on=any`, so an unreachable or
+changed bookworm mirror fails at the fetch with the mirror's error rather than
+later as a missing package. When the e2e tests fail, the Playwright HTML report and traces are
 uploaded as the `playwright-report` artifact.
 
 ## Historic Rubies
