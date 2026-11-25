@@ -56,3 +56,7 @@ RUN echo 'LANG=C.UTF-8' > /etc/default/locale && \
 
 # Colored prompt for root.
 COPY root.bashrc /root/.bashrc
+
+# Historic Rubies, staged from their build images (rubies/Dockerfile) by
+# scripts/build-image.mjs: /opt/ruby/<version>/ and /usr/local/bin/ruby-<version>.
+COPY --from=rubies . /
