@@ -1,0 +1,136 @@
+#!/usr/bin/env node
+// Boot a built guest image in v86 under Node, wait for its root shell on the
+// serial console, and save the emulator state so the page can skip booting:
+//
+//   public/images/<name>/state.bin.zst   zstd-compressed v86 state
+//   public/images/<name>/state.json      manifest (see src/state.ts)
+//
+// Run by `pnpm build:image` after every image build, so the state always
+// matches the image. Adapted from v86's tools/docker/debian/build-state-9p.js.
+import { createRequire } from "node:module";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { constants, zstdCompress } from "node:zlib";
+import { promisify } from "node:util";
+import { V86 } from "v86";
+import { guests, v86MachineOptions } from "../src/guest.ts";
+import { STATE_MANIFEST_VERSION, sha256Hex } from "../src/state.ts";
+
+const BOOT_TIMEOUT_MS = 15 * 60_000;
+// Let the guest go idle after the last command before snapshotting it.
+const SETTLE_MS = 3_000;
+const ZSTD_LEVEL = 19;
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+
+const guest = guests[process.argv[2]];
+if (!guest) {
+  console.error(`usage: build-state.mjs <name>   (one of: ${Object.keys(guests).join(", ")})`);
+  process.exit(2);
+}
+
+const out = join(root, "public", "images", guest.name);
+const fsJson = join(out, "fs.json");
+const statePath = join(out, "state.bin.zst");
+const manifestPath = join(out, "state.json");
+for (const file of [fsJson, join(root, "public", "bios", "seabios.bin")]) {
+  if (!existsSync(file)) {
+    throw new Error(`Missing ${relative(root, file)}; run \`pnpm fetch:v86\` and \`pnpm build:image\``);
+  }
+}
+
+// Never leave a state from a previous image behind if this run fails.
+await rm(statePath, { force: true });
+await rm(manifestPath, { force: true });
+
+const fsJsonSha256 = await sha256Hex(await readFile(fsJson));
+const v86Version = JSON.parse(await readFile(require.resolve("v86/package.json"), "utf8")).version;
+
+const emulator = new V86({
+  ...v86MachineOptions(guest),
+  wasm_path: require.resolve("v86/build/v86.wasm"),
+  bios: { url: join(root, "public", "bios", "seabios.bin") },
+  vga_bios: { url: join(root, "public", "bios", "vgabios.bin") },
+  filesystem: { basefs: fsJson, baseurl: join(out, "flat") + "/" },
+  autostart: true,
+});
+
+// Strip OSC (window title) and CSI (color) escapes to match the plain prompt.
+const ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+const decoder = new TextDecoder();
+let serial = "";
+let waiter = null;
+
+emulator.add_listener("serial0-output-byte", (byte) => {
+  const text = decoder.decode(new Uint8Array([byte]), { stream: true });
+  if (process.env.VERBOSE) process.stdout.write(text);
+  serial += text;
+  if (waiter && serial.replace(ESCAPES, "").endsWith(guest.prompt)) {
+    const resolve = waiter;
+    waiter = null;
+    resolve();
+  }
+});
+
+/** Resolves at the next shell prompt printed after this call. */
+function nextPrompt() {
+  serial = "";
+  return new Promise((resolve) => (waiter = resolve));
+}
+
+/** Sends a command the shell keeps out of its history (leading space, HISTCONTROL=ignoreboth). */
+async function run(command) {
+  const prompt = nextPrompt();
+  emulator.serial0_send(` ${command}\n`);
+  await prompt;
+}
+
+const timeout = setTimeout(() => {
+  console.error(`\nNo shell prompt after ${BOOT_TIMEOUT_MS / 1000} s; last serial output:\n${serial.slice(-2000)}`);
+  process.exit(1);
+}, BOOT_TIMEOUT_MS);
+
+const start = Date.now();
+console.log(`Booting ${guest.name} in v86 ${v86Version} (set VERBOSE=1 to see the console) ...`);
+await nextPrompt();
+console.log(`Shell prompt after ${((Date.now() - start) / 1000).toFixed(1)} s`);
+
+// Let systemd finish starting units, keep later kernel messages off the
+// console, and drop the page cache so the state is smaller.
+await run("systemctl is-system-running --wait >/dev/null; dmesg -n 1; sync; echo 3 >/proc/sys/vm/drop_caches");
+await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+clearTimeout(timeout);
+
+const raw = new Uint8Array(await emulator.save_state());
+await emulator.destroy();
+console.log(`Saved state: ${(raw.length / 2 ** 20).toFixed(1)} MiB; compressing (zstd -${ZSTD_LEVEL}) ...`);
+
+const compressed = await promisify(zstdCompress)(raw, {
+  params: {
+    [constants.ZSTD_c_compressionLevel]: ZSTD_LEVEL,
+    [constants.ZSTD_c_checksumFlag]: 1,
+  },
+});
+await writeFile(statePath, compressed);
+await writeFile(
+  manifestPath,
+  JSON.stringify(
+    {
+      version: STATE_MANIFEST_VERSION,
+      fsJsonSha256,
+      v86Version,
+      memoryMiB: guest.memoryMiB,
+      cmdline: guest.cmdline,
+      stateBytes: compressed.length,
+      builtAt: new Date().toISOString(),
+    },
+    null,
+    2,
+  ) + "\n",
+);
+console.log(
+  `Wrote ${relative(root, statePath)} (${(compressed.length / 2 ** 20).toFixed(1)} MiB) and ${relative(root, manifestPath)}`,
+);

@@ -6,6 +6,7 @@
 //   filter-rootfs.py                   build/images/<name>/rootfs.tar
 //   fs2json.py --zstd                  public/images/<name>/fs.json
 //   copy-to-sha256.py --zstd           public/images/<name>/flat/
+//   build-state.mjs                    public/images/<name>/state.{bin.zst,json}
 //
 // The v86 Python tools run in a pinned Python container so the host only
 // needs Docker and Node. Run `pnpm fetch:v86` first to fetch them.
@@ -86,3 +87,8 @@ python("/tools/copy-to-sha256.py", "--zstd", "/work/rootfs.tar", "/out/flat");
 
 const { size } = await stat(join(out, "fs.json"));
 console.log(`\nWrote ${relative(root, out)}/ (fs.json: ${(size / 1024).toFixed(0)} KiB)`);
+
+// The saved state is only valid for this exact image, so always rebuild it
+// here. The old one was removed with the rest of the output above, so if this
+// fails the page cold boots instead of restoring a stale state.
+run(process.execPath, [join(root, "scripts", "build-state.mjs"), name]);

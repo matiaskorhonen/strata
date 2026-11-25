@@ -8,6 +8,14 @@ The guest's root filesystem is served lazily over virtio 9p: the page fetches a
 JSON index of the filesystem up front, and individual files only when the guest
 reads them. The production build is plain static files with no backend.
 
+Instead of booting Linux on every page load, the page restores a snapshot of
+the emulator saved at the shell prompt (`state.bin.zst`, about 17 MiB), so it
+reaches a prompt in a few seconds. The snapshot is only valid for the exact
+image it was saved from: `state.json` records the SHA-256 of the 9p index
+(`fs.json`), the v86 version, the guest memory size and the kernel command
+line, and if any of them don't match what the page is about to boot, it logs a
+warning and cold boots instead.
+
 ## Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) with support for `linux/386`
@@ -33,7 +41,8 @@ which runs, in order:
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
-| `pnpm build:image` | Builds `images/debian/` with `docker build --platform linux/386`, exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). |
+| `pnpm build:image` | Builds `images/debian/` with `docker build --platform linux/386`, exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
+| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks and runs the Vite production build into `dist/`. |
 
 Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a
@@ -53,9 +62,13 @@ After `pnpm fetch:v86` and `pnpm build:image` (or `pnpm build:all`):
 pnpm dev
 ```
 
-Open the printed URL; the guest boots to a root shell in about half a minute.
-In the browser console, `strata.emulator` and `strata.term` are the v86 and
-ghostty-web instances.
+Open the printed URL; the page restores the saved state and shows a root shell
+within a few seconds (a cold boot, when there is no usable state, takes about
+half a minute). In the browser console, `strata.emulator` and `strata.term` are
+the v86 and ghostty-web instances, and `strata.bootMode` is `"state"` or
+`"cold"`.
+
+The guest's clock starts at the time the state was saved.
 
 ## Tests
 
@@ -74,16 +87,20 @@ pnpm test:e2e
 ```
 
 runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
-They need the guest image built first. They boot the guest, wait for the shell
-prompt, check that `uname -m` prints `i686`, and exercise line editing and
-Ctrl-C.
+They need the guest image built first. They load the page, check that it
+reaches the shell prompt from the saved state without printing any kernel boot
+messages, check that `uname -m` prints `i686`, and exercise line editing and
+Ctrl-C. A second test serves a `state.json` with the wrong index hash and checks
+that the page cold boots instead.
 
 ## Layout
 
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
-scripts/                   Asset fetching and image build scripts
-src/guest.ts               Guest definitions (memory, kernel command line)
+scripts/                   Asset fetching, image and saved-state build scripts
+src/guest.ts               Guest definitions and v86 options shared with the state build
+src/state.ts               Saved-state manifest check
+src/boot.ts                Chooses between restoring the saved state and a cold boot
 src/serial-batcher.ts      Batches serial output into one terminal write per frame
 src/main.ts                Wires v86's first serial port to ghostty-web
 v86.lock.json              Pinned v86 commit and checksums of fetched files

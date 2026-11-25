@@ -1,43 +1,28 @@
 import { expect, type Page, test } from "@playwright/test";
-
-const PROMPT = "root@strata:~# ";
-
-/** The terminal's text (scrollback and screen), one string per row. */
-async function screenLines(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const { term } = (window as any).strata;
-    const buf = term.buffer.active;
-    const lines: string[] = [];
-    for (let y = 0; y < buf.length; y++) {
-      lines.push(buf.getLine(y)?.translateToString(true) ?? "");
-    }
-    return lines;
-  });
-}
-
-/** Rows printed after the last line that starts with `marker`. */
-async function outputAfter(page: Page, marker: string): Promise<string[]> {
-  const lines = await screenLines(page);
-  const idx = lines.findLastIndex((l) => l.startsWith(marker));
-  return idx === -1 ? [] : lines.slice(idx + 1);
-}
-
-async function waitForPromptLine(page: Page, timeout?: number) {
-  await expect
-    .poll(async () => (await screenLines(page)).filter((l) => l.trim()).at(-1), { timeout })
-    .toBe(PROMPT.trimEnd());
-}
+import {
+  bootMode,
+  expectUname,
+  kernelMessages,
+  outputAfter,
+  PROMPT,
+  screenLines,
+  waitForPromptLine,
+} from "./terminal";
 
 // Boot once and run every test against the same shell.
 test.describe.configure({ mode: "serial" });
 let page: Page;
+let promptAfterMs: number;
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(5 * 60_000);
   page = await browser.newPage();
   page.on("pageerror", (err) => console.error("page error:", err));
+  const start = Date.now();
   await page.goto("/");
-  await waitForPromptLine(page, 4 * 60_000);
+  // With the saved state there's no boot to wait for, just the download.
+  await waitForPromptLine(page, 60_000);
+  promptAfterMs = Date.now() - start;
   // Typing goes through ghostty-web's own keyboard handling into onData.
   await page.locator("#terminal").click();
 });
@@ -46,11 +31,14 @@ test.afterAll(async () => {
   await page?.close();
 });
 
-test("boots to a root shell on an i686 guest", async () => {
-  await page.keyboard.type("uname -m");
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await outputAfter(page, `${PROMPT}uname -m`))[0]).toBe("i686");
-  await waitForPromptLine(page);
+test("restores the saved state straight to a prompt, without booting", async () => {
+  console.log(`prompt after ${(promptAfterMs / 1000).toFixed(1)} s`);
+  expect(await bootMode(page)).toBe("state");
+  expect(kernelMessages(await screenLines(page))).toEqual([]);
+});
+
+test("the restored guest is a working i686 shell", async () => {
+  await expectUname(page);
 });
 
 test("line editing: backspace and cursor movement", async () => {
