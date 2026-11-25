@@ -1,0 +1,58 @@
+# Minimal 32-bit Debian guest for v86, booted with its root filesystem over
+# virtio 9p. Adapted from v86's tools/docker/debian/Dockerfile (see README).
+#
+# Debian trixie dropped the i386 kernel, so this stays on bookworm.
+FROM i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        linux-image-686 \
+        systemd-sysv \
+    && apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Passwordless root, logged in automatically on the first serial port.
+RUN passwd -d root && \
+    mkdir -p /etc/systemd/system/serial-getty@ttyS0.service.d && \
+    printf '%s\n' \
+        '[Service]' \
+        'ExecStart=' \
+        'ExecStart=-/sbin/agetty --autologin root --noissue --noclear --keep-baud 115200,38400,9600 %I $TERM' \
+        'Environment=TERM=xterm-256color' \
+        > /etc/systemd/system/serial-getty@ttyS0.service.d/autologin.conf
+
+# Nothing here needs timers or a local console; skip them to boot faster.
+RUN systemctl mask \
+        apt-daily.timer apt-daily-upgrade.timer \
+        e2scrub_all.timer fstrim.timer \
+        getty@tty1.service getty-static.service \
+        systemd-timesyncd.service 2>/dev/null || true
+
+# Root over 9p. Debian's stock "local" boot script expects a block device, so
+# add a boot script that mounts the 9p share when root=host9p.
+RUN printf '%s\n' 9p 9pnet 9pnet_virtio virtio virtio_ring virtio_pci \
+        >> /etc/initramfs-tools/modules && \
+    printf '%s\n' \
+        '#!/bin/sh' \
+        'case $1 in prereqs) exit 0;; esac' \
+        '. /scripts/functions' \
+        'if [ "${ROOT}" = "host9p" ]; then' \
+        '    mkdir -p ${rootmnt}' \
+        '    mount -n -t 9p ${ROOTFLAGS:--o trans=virtio,version=9p2000.L,cache=loose} host9p ${rootmnt}' \
+        'else' \
+        '    . /scripts/local' \
+        'fi' \
+        > /etc/initramfs-tools/scripts/boot-9p && \
+    chmod +x /etc/initramfs-tools/scripts/boot-9p && \
+    echo 'BOOT=boot-9p' >> /etc/initramfs-tools/initramfs.conf && \
+    sed -i 's/^MODULES=.*/MODULES=list/' /etc/initramfs-tools/initramfs.conf && \
+    update-initramfs -u -k all
+
+# UTF-8 locale for the shell (C.UTF-8 ships with libc, no locales package needed).
+RUN echo 'LANG=C.UTF-8' > /etc/default/locale && \
+    ln -sf /etc/default/locale /etc/locale.conf
+
+# Colored prompt for root.
+COPY root.bashrc /root/.bashrc

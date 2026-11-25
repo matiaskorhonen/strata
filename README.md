@@ -1,0 +1,114 @@
+# Strata
+
+A static web page that boots a 32-bit x86 Debian guest in the browser with
+[v86](https://github.com/copy/v86) and shows its serial console in a
+[ghostty-web](https://github.com/coder/ghostty-web) terminal, logged in as root.
+
+The guest's root filesystem is served lazily over virtio 9p: the page fetches a
+JSON index of the filesystem up front, and individual files only when the guest
+reads them. The production build is plain static files with no backend.
+
+## Prerequisites
+
+- [Docker](https://docs.docker.com/get-docker/) with support for `linux/386`
+  images. On Apple Silicon, Docker Desktop runs these under emulation, so the
+  first image build is slow (around 20 minutes; later builds reuse the cache).
+- Node.js 24.21.0 (see `.node-version`).
+- pnpm 12.4.1 (pinned via `packageManager`; `corepack enable` picks it up).
+
+Python is not needed on the host: the v86 image tools run in a pinned Python
+container.
+
+## Building
+
+From a clean checkout, this produces a deployable `dist/`:
+
+```bash
+pnpm build:all
+```
+
+which runs, in order:
+
+| Script | What it does |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
+| `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
+| `pnpm build:image` | Builds `images/debian/` with `docker build --platform linux/386`, exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). |
+| `pnpm build` | Typechecks and runs the Vite production build into `dist/`. |
+
+Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a
+build artefact and is not committed.
+
+`dist/` can be served by any static file server, from any path:
+
+```bash
+python3 -m http.server --directory dist 8080
+```
+
+## Running locally
+
+After `pnpm fetch:v86` and `pnpm build:image` (or `pnpm build:all`):
+
+```bash
+pnpm dev
+```
+
+Open the printed URL; the guest boots to a root shell in about half a minute.
+In the browser console, `strata.emulator` and `strata.term` are the v86 and
+ghostty-web instances.
+
+## Tests
+
+```bash
+pnpm test
+```
+
+runs the Vitest unit tests (`tests/unit/`).
+
+```bash
+pnpm exec playwright install chromium
+```
+
+```bash
+pnpm test:e2e
+```
+
+runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
+They need the guest image built first. They boot the guest, wait for the shell
+prompt, check that `uname -m` prints `i686`, and exercise line editing and
+Ctrl-C.
+
+## Layout
+
+```
+images/<name>/Dockerfile   Guest images (one directory per image)
+scripts/                   Asset fetching and image build scripts
+src/guest.ts               Guest definitions (memory, kernel command line)
+src/serial-batcher.ts      Batches serial output into one terminal write per frame
+src/main.ts                Wires v86's first serial port to ghostty-web
+v86.lock.json              Pinned v86 commit and checksums of fetched files
+```
+
+## Pinned versions
+
+| Component | Version |
+| --- | --- |
+| v86 (npm, `v86.wasm` and `libv86.mjs`) | `0.5.476` (built from [`9457e7a`](https://github.com/copy/v86/commit/9457e7a2f6890f3133bb6ac0f749e588f63c4c36)) |
+| v86 `tools/fs2json.py`, `tools/copy-to-sha256.py` | v86 commit `9457e7a2f6890f3133bb6ac0f749e588f63c4c36` |
+| SeaBIOS image (`bios/seabios.bin`) | v86 commit `9457e7a…`, SHA-256 `73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98` |
+| VGA BIOS image (`bios/vgabios.bin`) | v86 commit `9457e7a…`, SHA-256 `a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880` |
+| ghostty-web | `0.4.0` |
+| Terminal font (`@fontsource/monaspace-neon`) | `5.3.0` (Monaspace Neon) |
+| Guest base image | `i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f` |
+| Guest kernel | `linux-image-686` from bookworm at build time (6.1.0-56-686 when last built) |
+| Python for image tools | `python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b` |
+| Node.js / pnpm | 24.21.0 / 12.4.1 |
+| Vite / Vitest / Playwright / TypeScript | 8.3.8 / 5.1.2 / 1.65.1 / 7.0.2 |
+
+To update v86, bump the npm version, set `commit` in `v86.lock.json` to the
+commit in the package's version string (`npm view v86 version`), and update the
+checksums.
+
+The guest image is adapted from v86's
+[`tools/docker/debian`](https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/tools/docker/debian)
+example.

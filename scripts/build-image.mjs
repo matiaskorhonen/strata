@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// Build a guest image for v86 and convert it to a lazily loaded 9p store:
+//
+//   docker build --platform linux/386  images/<name>/
+//   docker export                      build/images/<name>/export.tar
+//   filter-rootfs.py                   build/images/<name>/rootfs.tar
+//   fs2json.py --zstd                  public/images/<name>/fs.json
+//   copy-to-sha256.py --zstd           public/images/<name>/flat/
+//
+// The v86 Python tools run in a pinned Python container so the host only
+// needs Docker and Node. Run `pnpm fetch:v86` first to fetch them.
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, rm, stat } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Python >= 3.14 ships zstd in the standard library, which the tools use.
+const PYTHON_IMAGE =
+  "python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const name = process.argv[2];
+if (!name || !/^[a-z0-9][a-z0-9._-]*$/.test(name)) {
+  console.error("usage: build-image.mjs <name>   (a directory under images/)");
+  process.exit(2);
+}
+
+const context = join(root, "images", name);
+const tools = join(root, "build", "v86", "tools");
+const work = join(root, "build", "images", name);
+const out = join(root, "public", "images", name);
+const tag = `strata/${name}`;
+const container = `strata-${name}-export`;
+
+if (!existsSync(join(context, "Dockerfile"))) {
+  throw new Error(`No Dockerfile in ${relative(root, context)}`);
+}
+for (const tool of ["fs2json.py", "copy-to-sha256.py"]) {
+  if (!existsSync(join(tools, tool))) {
+    throw new Error(`Missing ${relative(root, join(tools, tool))}; run \`pnpm fetch:v86\``);
+  }
+}
+
+function run(cmd, args, { allowFail = false } = {}) {
+  console.log(`$ ${cmd} ${args.join(" ")}`);
+  const res = spawnSync(cmd, args, { stdio: "inherit" });
+  if (res.error) throw res.error;
+  if (res.status !== 0 && !allowFail) {
+    throw new Error(`${cmd} exited with status ${res.status}`);
+  }
+}
+
+await mkdir(work, { recursive: true });
+const exported = join(work, "export.tar");
+
+run("docker", ["build", "--platform", "linux/386", "--tag", tag, context]);
+
+run("docker", ["rm", "--force", container], { allowFail: true });
+run("docker", ["create", "--platform", "linux/386", "--name", container, tag]);
+try {
+  run("docker", ["export", "--output", exported, container]);
+} finally {
+  run("docker", ["rm", "--force", container], { allowFail: true });
+}
+
+// Replace the previous output wholesale so stale files don't linger.
+await rm(out, { recursive: true, force: true });
+await mkdir(join(out, "flat"), { recursive: true });
+
+const user =
+  typeof process.getuid === "function" ? ["--user", `${process.getuid()}:${process.getgid()}`] : [];
+const python = (script, ...args) =>
+  run("docker", [
+    "run", "--rm", ...user,
+    "--volume", `${tools}:/tools:ro`,
+    "--volume", `${join(root, "scripts")}:/scripts:ro`,
+    "--volume", `${work}:/work`,
+    "--volume", `${out}:/out`,
+    PYTHON_IMAGE, "python3", "-I", script, ...args,
+  ]);
+
+python("/scripts/filter-rootfs.py", "/work/export.tar", "/work/rootfs.tar");
+python("/tools/fs2json.py", "--zstd", "--out", "/out/fs.json", "/work/rootfs.tar");
+python("/tools/copy-to-sha256.py", "--zstd", "/work/rootfs.tar", "/out/flat");
+
+const { size } = await stat(join(out, "fs.json"));
+console.log(`\nWrote ${relative(root, out)}/ (fs.json: ${(size / 1024).toFixed(0)} KiB)`);
