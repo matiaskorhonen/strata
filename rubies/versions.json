@@ -1,0 +1,7 @@
+{
+  "0.95": {
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-0.95.tar.gz",
+    "sha256": "8e549bfeaa8c93431115d5f818251ff12fab4b4b0bf64c71f77ceb67ce506f68",
+    "knownTestFailures": ["array 2"]
+  }
+}

@@ -1,0 +1,308 @@
+GCC refuses <varargs.h> outright, so convert the variadic functions to
+<stdarg.h> and give them prototypes. Generated with all-ruby's
+convert_varargs_to_stdarg; it also drops the GCC-only 'volatile voidfn'
+noreturn declarations, which clash with the new prototypes.
+
+diff --git a/array.c b/array.c
+index 91f7aac..eec9ffe 100644
+--- a/array.c
++++ b/array.c
+@@ -41,12 +41,16 @@ ary_new()
+     return ary_new2(ARY_DEFAULT_SIZE);
+ }
+ 
++#ifdef __STDC__
++#include <stdarg.h>
++#define va_init_list(a,b) va_start(a,b)
++#else
+ #include <varargs.h>
++#define va_init_list(a,b) va_start(a)
++#endif
+ 
+ VALUE
+-ary_new3(n, va_alist)
+-    int n;
+-    va_dcl
++ary_new3(int n, ...)
+ {
+     va_list ar;
+     struct RArray* ary;
+@@ -57,7 +61,7 @@ ary_new3(n, va_alist)
+     }
+     ary = (struct RArray*)ary_new2(n<ARY_DEFAULT_SIZE?ARY_DEFAULT_SIZE:n);
+ 
+-    va_start(ar);
++    va_init_list(ar, n);
+     for (i=0; i<n; i++) {
+ 	ary->ptr[i] = va_arg(ar, VALUE);
+     }
+diff --git a/class.c b/class.c
+index 204c476..9a66163 100644
+--- a/class.c
++++ b/class.c
+@@ -346,22 +346,24 @@ rb_define_attr(class, id, pub)
+     }
+ }
+ 
++#ifdef __STDC__
++#include <stdarg.h>
++#define va_init_list(a,b) va_start(a,b)
++#else
+ #include <varargs.h>
++#define va_init_list(a,b) va_start(a)
++#endif
+ #include <ctype.h>
+ 
+ int
+-rb_scan_args(argc, argv, fmt, va_alist)
+-    int argc;
+-    VALUE *argv;
+-    char *fmt;
+-    va_dcl
++rb_scan_args(int argc, VALUE *argv, char *fmt, ...)
+ {
+     int n, i;
+     char *p = fmt;
+     VALUE *var;
+     va_list vargs;
+ 
+-    va_start(vargs);
++    va_init_list(vargs, fmt);
+ 
+     if (*p == '*') {
+ 	var = va_arg(vargs, VALUE*);
+diff --git a/error.c b/error.c
+index 6634663..b616886 100644
+--- a/error.c
++++ b/error.c
+@@ -13,7 +13,13 @@
+ #include "ruby.h"
+ #include "env.h"
+ #include <stdio.h>
++#ifdef __STDC__
++#include <stdarg.h>
++#define va_init_list(a,b) va_start(a,b)
++#else
+ #include <varargs.h>
++#define va_init_list(a,b) va_start(a)
++#endif
+ 
+ extern char *sourcefile;
+ extern int   sourceline;
+@@ -59,13 +65,11 @@ err_print(fmt, args)
+ }
+ 
+ void
+-Error(fmt, va_alist)
+-    char *fmt;
+-    va_dcl
++Error(char *fmt, ...)
+ {
+     va_list args;
+ 
+-    va_start(args);
++    va_init_list(args, fmt);
+     err_print(fmt, args);
+     va_end(args);
+     nerrs++;
+@@ -86,9 +90,7 @@ yyerror(msg)
+ }
+ 
+ void
+-Warning(fmt, va_alist)
+-    char *fmt;
+-    va_dcl
++Warning(char *fmt, ...)
+ {
+     char buf[BUFSIZ];
+     va_list args;
+@@ -97,49 +99,43 @@ Warning(fmt, va_alist)
+ 
+     sprintf(buf, "warning: %s", fmt);
+ 
+-    va_start(args);
++    va_init_list(args, fmt);
+     err_print(buf, args);
+     va_end(args);
+ }
+ 
+ void
+-Fatal(fmt, va_alist)
+-    char *fmt;
+-    va_dcl
++Fatal(char *fmt, ...)
+ {
+     va_list args;
+ 
+-    va_start(args);
++    va_init_list(args, fmt);
+     err_print(fmt, args);
+     va_end(args);
+     rb_exit(1);
+ }
+ 
+ void
+-Bug(fmt, va_alist)
+-    char *fmt;
+-    va_dcl
++Bug(char *fmt, ...)
+ {
+     char buf[BUFSIZ];
+     va_list args;
+ 
+     sprintf(buf, "[BUG] %s", fmt);
+ 
+-    va_start(args);
++    va_init_list(args, fmt);
+     err_print(buf, args);
+     va_end(args);
+     abort();
+ }
+ 
+ void
+-Fail(fmt, va_alist)
+-    char *fmt;
+-    va_dcl
++Fail(char *fmt, ...)
+ {
+     va_list args;
+     char buf[BUFSIZ];
+ 
+-    va_start(args);
++    va_init_list(args, fmt);
+     vsprintf(buf, fmt, args);
+     va_end(args);
+ 
+diff --git a/eval.c b/eval.c
+index c1363a6..672c4f4 100644
+--- a/eval.c
++++ b/eval.c
+@@ -2422,14 +2422,16 @@ f_send(argc, argv, recv)
+     return rb_call(CLASS_OF(recv), recv, mid, argc, argv, 1);
+ }
+ 
++#ifdef __STDC__
++#include <stdarg.h>
++#define va_init_list(a,b) va_start(a,b)
++#else
+ #include <varargs.h>
++#define va_init_list(a,b) va_start(a)
++#endif
+ 
+ VALUE
+-rb_funcall(recv, mid, n, va_alist)
+-    VALUE recv;
+-    ID mid;
+-    int n;
+-    va_dcl
++rb_funcall(VALUE recv, ID mid, int n, ...)
+ {
+     va_list ar;
+     VALUE *argv;
+@@ -2439,7 +2441,7 @@ rb_funcall(recv, mid, n, va_alist)
+ 
+ 	argv = ALLOCA_N(VALUE, n);
+ 
+-	va_start(ar);
++	va_init_list(ar, n);
+ 	for (i=0;i<n;i++) {
+ 	    argv[i] = va_arg(ar, VALUE);
+ 	}
+diff --git a/ruby.h b/ruby.h
+index 5ea5a23..de31dc3 100644
+--- a/ruby.h
++++ b/ruby.h
+@@ -292,9 +292,9 @@ char *rb_class2name();
+ VALUE rb_method_boundp();
+ 
+ VALUE rb_eval_string();
+-VALUE rb_funcall();
++VALUE rb_funcall(VALUE recv, ID mid, int n, ...);
+ VALUE rb_funcall2();
+-int rb_scan_args();
++int rb_scan_args(int argc, VALUE *argv, char *fmt, ...);
+ 
+ VALUE rb_iv_get();
+ VALUE rb_iv_set();
+@@ -307,7 +307,7 @@ VALUE rb_equal();
+ 
+ extern int verbose, debug;
+ 
+-#ifdef __GNUC__
++#if 0
+ typedef void voidfn ();
+ volatile voidfn Fail;
+ volatile voidfn Fatal;
+@@ -318,9 +318,9 @@ volatile voidfn rb_break;
+ volatile voidfn rb_exit;
+ volatile voidfn rb_fail;
+ #else
+-void Fail();
+-void Fatal();
+-void Bug();
++void Fail(char *fmt, ...);
++void Fatal(char *fmt, ...);
++void Bug(char *fmt, ...);
+ void WrongType();
+ void rb_sys_fail();
+ void rb_break();
+@@ -328,7 +328,7 @@ void rb_exit();
+ void rb_fail();
+ #endif
+ 
+-void Warning();
++void Warning(char *fmt, ...);
+ 
+ #if defined(EXTLIB) && defined(USE_DLN_A_OUT)
+ /* hook for external modules */
+diff --git a/struct.c b/struct.c
+index 2f4c35f..eb927c8 100644
+--- a/struct.c
++++ b/struct.c
+@@ -112,12 +112,16 @@ make_struct(name, member)
+     return nstr;
+ }
+ 
++#ifdef __STDC__
++#include <stdarg.h>
++#define va_init_list(a,b) va_start(a,b)
++#else
+ #include <varargs.h>
++#define va_init_list(a,b) va_start(a)
++#endif
+ 
+ VALUE
+-struct_define(name, va_alist)
+-    char *name;
+-    va_dcl
++struct_define(char *name, ...)
+ {
+     va_list ar;
+     VALUE nm, ary;
+@@ -126,7 +130,7 @@ struct_define(name, va_alist)
+     nm = str_new2(name);
+     ary = ary_new();
+ 
+-    va_start(ar);
++    va_init_list(ar, name);
+     while (mem = va_arg(ar, char*)) {
+ 	ID slot = rb_intern(mem);
+ 	ary_push(ary, INT2FIX(slot));
+@@ -181,15 +185,13 @@ struct_alloc(class, values)
+ }
+ 
+ VALUE
+-struct_new(class, va_alist)
+-    VALUE class;
+-    va_dcl
++struct_new(VALUE class, ...)
+ {
+     VALUE val, mem;
+     va_list args;
+ 
+     mem = ary_new();
+-    va_start(args);
++    va_init_list(args, class);
+     while (val = va_arg(args, VALUE)) {
+ 	ary_push(mem, val);
+     }

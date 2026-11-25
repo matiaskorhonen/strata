@@ -96,11 +96,64 @@ Ctrl-C. The fallback tests serve a `state.json` with the wrong index hash, a
 missing state file and a corrupted one, and check that the page cold boots each
 time.
 
+## Historic Rubies
+
+Old Ruby releases are built separately from the guest image, for 32-bit x86
+in an `i386/debian:bookworm` container (`rubies/Dockerfile`). Each one comes
+from its release tarball, pinned by SHA-256 in `rubies/versions.json`, plus a
+patch series in `patches/ruby-<version>/`, applied in order with `patch -p1`.
+It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
+`/usr/local/bin`; the release's `sample/` directory is copied to
+`/opt/ruby/<version>/sample/`. So far there is one: Ruby 0.95, the first public
+release (December 1995).
+
+```bash
+pnpm build:ruby
+```
+
+builds the `strata/ruby-0.95` image, and
+
+```bash
+pnpm test:ruby
+```
+
+builds it and smoke tests it in the container: `ruby-0.95 -e 'print
+"hello\n"'`, the bundled `sample/fib.rb` and `sample/sieve.rb`, and the bundled
+`sample/test.rb` suite. Pass another version to `scripts/build-ruby.mjs` or
+`scripts/test-ruby.mjs` to use a different entry in `rubies/versions.json`.
+
+The tarball URL and the workarounds come from
+[ruby/all-ruby](https://github.com/ruby/all-ruby). Ruby 0.95 is configured with
+`CC="gcc -std=gnu89 -fcommon"`: `-fcommon` because several files define the
+same globals (GCC 10 made that a link error), and `-std=gnu89` because it is the
+dialect the code was written in. The patches in `patches/ruby-0.95/`:
+
+| Patch | Why |
+| --- | --- |
+| `0001-convert-varargs-to-stdarg` | GCC no longer implements `<varargs.h>`; the variadic functions now use `<stdarg.h>` with prototypes (generated with all-ruby's converter). |
+| `0002-include-errno-h` | `extern int errno;` doesn't link against glibc's thread-local `errno`; `ruby.h` now includes `<errno.h>`. |
+| `0003-glob-use-alloca-h` | `glob.c` declared `alloca()` as an external function under GCC, and glibc has none; it now includes `<alloca.h>`. |
+| `0004-io-glibc-read-data-pending` | `io.c` didn't recognise modern glibc's stdio and fell back to an undefined `ReadDataPending()`; it now reads glibc's buffer pointers. |
+
+Not patched: `sys_errlist` only appears in `missing/strerror.c`, which isn't
+built because `configure` finds `strerror`, and nothing in `ext/` is enabled in
+0.95's `ext/Setup` (bar `tkutil`, which is skipped without Tk), so there are no
+shared libraries to link.
+
+One case in `sample/test.rb` fails, and is expected to: `array 2`, because
+`[0, 1, 2, 3, 4][1..3]` returns `[]`. That's a bug in 0.95 itself
+(`beg_len()` in `array.c` tests `beg < end` where it means `beg > end`), so it
+is left alone and listed under `knownTestFailures` in `rubies/versions.json`;
+the test fails if anything else fails, or if that case starts passing.
+
 ## Layout
 
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
-scripts/                   Asset fetching, image and saved-state build scripts
+rubies/Dockerfile          Builds one historic Ruby for i386
+rubies/versions.json       Pinned Ruby tarballs and known test failures
+patches/ruby-<version>/    Patch series applied to each Ruby release
+scripts/                   Asset fetching, image, saved-state and Ruby build scripts
 src/guest.ts               Guest definitions and v86 options shared with the state build
 src/state.ts               Saved-state manifest check
 src/boot.ts                Chooses between restoring the saved state and a cold boot
@@ -121,6 +174,8 @@ v86.lock.json              Pinned v86 commit and checksums of fetched files
 | Terminal font (`@fontsource/monaspace-neon`) | `5.3.0` (Monaspace Neon) |
 | Guest base image | `i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f` |
 | Guest kernel | `linux-image-686` from bookworm at build time (6.1.0-56-686 when last built) |
+| Ruby build base image | `i386/debian:bookworm@sha256:d7b4cda12aec9a2cca14c6720f4825664673e75caf70d6637d8553d166854703` (GCC 12.2, bison 3.8 from bookworm at build time) |
+| Ruby 0.95 tarball | `ruby-0.95.tar.gz` from `cache.ruby-lang.org/pub/ruby/1.0/`, SHA-256 `8e549bfeaa8c93431115d5f818251ff12fab4b4b0bf64c71f77ceb67ce506f68` |
 | Python for image tools | `python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b` |
 | Node.js / pnpm | 24.21.0 / 12.4.1 |
 | Vite / Vitest / Playwright / TypeScript | 8.3.8 / 5.1.2 / 1.65.1 / 7.0.2 |

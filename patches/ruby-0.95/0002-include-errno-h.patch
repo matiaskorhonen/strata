@@ -1,0 +1,17 @@
+glibc's errno is a thread-local macro, so 'extern int errno;' no longer
+links; include <errno.h> from ruby.h so the declarations expand to the
+macro. From all-ruby's ruby-errno.diff.
+
+diff --git a/ruby.h b/ruby.h
+index de31dc3..ca9df19 100644
+--- a/ruby.h
++++ b/ruby.h
+@@ -13,6 +13,8 @@
+ #ifndef RUBY_H
+ #define RUBY_H
+ 
++#include <errno.h>
++
+ #ifndef NT
+ # include "config.h"
+ #endif
