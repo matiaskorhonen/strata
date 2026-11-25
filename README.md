@@ -43,7 +43,7 @@ which runs, in order:
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
-| `pnpm build:image` | Builds `images/debian/` with `docker build --platform linux/386`, exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
+| `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
 | `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks and runs the Vite production build into `dist/`. |
 
@@ -92,9 +92,10 @@ runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
 They need the guest image built first. They load the page, check that it
 reaches the shell prompt from the saved state without printing any kernel boot
 messages, check that `uname -m` prints `i686`, and exercise line editing and
-Ctrl-C. The fallback tests serve a `state.json` with the wrong index hash, a
-missing state file and a corrupted one, and check that the page cold boots each
-time.
+Ctrl-C. The Ruby tests run `ruby-0.95` with `-e`, with a script typed on
+stdin and ended with Ctrl-D, and interrupt a busy loop with Ctrl-C. The
+fallback tests serve a `state.json` with the wrong index hash, a missing state
+file and a corrupted one, and check that the page cold boots each time.
 
 ## Historic Rubies
 
@@ -106,6 +107,14 @@ It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 `/usr/local/bin`; the release's `sample/` directory is copied to
 `/opt/ruby/<version>/sample/`. So far there is one: Ruby 0.95, the first public
 release (December 1995).
+
+`pnpm build:image` builds each one and copies `/opt/ruby/<version>/` and the
+`ruby-<version>` symlink out of its image into `build/rubies/`, which the guest's
+Dockerfile copies over its root (`COPY --from=rubies . /`), so `ruby-0.95` is
+on the guest's PATH without any compilers or build dependencies in the guest.
+It adds 58 files to the 9p store: 434 KiB, 164 KiB compressed. The first
+`ruby-0.95` after a page load fetches about 580 KiB: the binary and the `libm`
+and `libcrypt` it links against.
 
 ```bash
 pnpm build:ruby
@@ -150,7 +159,7 @@ the test fails if anything else fails, or if that case starts passing.
 
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
-rubies/Dockerfile          Builds one historic Ruby for i386
+rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs and known test failures
 patches/ruby-<version>/    Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Build a guest image for v86 and convert it to a lazily loaded 9p store:
 //
-//   docker build --platform linux/386  images/<name>/
+//   build-ruby.mjs <v>, docker cp      build/rubies/  (every rubies/versions.json entry)
+//   docker build --platform linux/386  images/<name>/  (--build-context rubies=build/rubies)
 //   docker export                      build/images/<name>/export.tar
 //   filter-rootfs.py                   build/images/<name>/rootfs.tar
 //   fs2json.py --zstd                  public/images/<name>/fs.json
@@ -12,9 +13,10 @@
 // needs Docker and Node. Run `pnpm fetch:v86` first to fetch them.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildRuby } from "./build-ruby.mjs";
 
 // Python >= 3.14 ships zstd in the standard library, which the tools use.
 const PYTHON_IMAGE =
@@ -55,7 +57,33 @@ function run(cmd, args, { allowFail = false } = {}) {
 await mkdir(work, { recursive: true });
 const exported = join(work, "export.tar");
 
-run("docker", ["build", "--platform", "linux/386", "--tag", tag, context]);
+// Stage every historic Ruby's install directory and ruby-<version> symlink
+// from its build image, laid out as they should land in the guest, so the
+// guest's Dockerfile can COPY them without pulling in compilers.
+const rubies = join(root, "build", "rubies");
+await rm(rubies, { recursive: true, force: true });
+await mkdir(join(rubies, "opt", "ruby"), { recursive: true });
+await mkdir(join(rubies, "usr", "local", "bin"), { recursive: true });
+const versions = Object.keys(JSON.parse(await readFile(join(root, "rubies", "versions.json"), "utf8")));
+for (const version of versions) {
+  const rubyTag = buildRuby(version);
+  const rubyContainer = `strata-ruby-${version}-export`;
+  run("docker", ["rm", "--force", rubyContainer], { allowFail: true });
+  run("docker", ["create", "--platform", "linux/386", "--name", rubyContainer, rubyTag]);
+  try {
+    run("docker", ["cp", `${rubyContainer}:/opt/ruby/${version}`, join(rubies, "opt", "ruby", version)]);
+    // docker cp copies the symlink itself, not its target.
+    run("docker", ["cp", `${rubyContainer}:/usr/local/bin/ruby-${version}`, join(rubies, "usr", "local", "bin")]);
+  } finally {
+    run("docker", ["rm", "--force", rubyContainer], { allowFail: true });
+  }
+}
+
+run("docker", [
+  "build", "--platform", "linux/386",
+  "--build-context", `rubies=${rubies}`,
+  "--tag", tag, context,
+]);
 
 run("docker", ["rm", "--force", container], { allowFail: true });
 run("docker", ["create", "--platform", "linux/386", "--name", container, tag]);
