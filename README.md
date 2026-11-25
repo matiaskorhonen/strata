@@ -13,7 +13,9 @@ the emulator saved at the shell prompt (`state.bin.zst`, about 17 MiB), so it
 reaches a prompt in a few seconds. The snapshot is only valid for the exact
 image it was saved from: `state.json` records the SHA-256 of the 9p index
 (`fs.json`), the v86 version, the guest memory size and the kernel command
-line, and if any of them don't match what the page is about to boot, it logs a
+line, plus the size and SHA-256 of the state file itself. The page downloads
+and verifies the state before handing it to v86, and if anything doesn't match
+what it is about to boot, or the state file is missing or damaged, it logs a
 warning and cold boots instead.
 
 ## Prerequisites
@@ -90,8 +92,9 @@ runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
 They need the guest image built first. They load the page, check that it
 reaches the shell prompt from the saved state without printing any kernel boot
 messages, check that `uname -m` prints `i686`, and exercise line editing and
-Ctrl-C. A second test serves a `state.json` with the wrong index hash and checks
-that the page cold boots instead.
+Ctrl-C. The fallback tests serve a `state.json` with the wrong index hash, a
+missing state file and a corrupted one, and check that the page cold boots each
+time.
 
 ## Layout
 

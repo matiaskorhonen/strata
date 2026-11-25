@@ -114,6 +114,7 @@ const compressed = await promisify(zstdCompress)(raw, {
     [constants.ZSTD_c_checksumFlag]: 1,
   },
 });
+// The state goes first: the page only looks for it when the manifest exists.
 await writeFile(statePath, compressed);
 await writeFile(
   manifestPath,
@@ -125,6 +126,7 @@ await writeFile(
       memoryMiB: guest.memoryMiB,
       cmdline: guest.cmdline,
       stateBytes: compressed.length,
+      stateSha256: await sha256Hex(compressed),
       builtAt: new Date().toISOString(),
     },
     null,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkStateManifest, sha256Hex, type StateExpectation, type StateManifest } from "../../src/state";
+import { checkStateFile, checkStateManifest, sha256Hex, type StateExpectation, type StateManifest } from "../../src/state";
 
 const expected: StateExpectation = {
   fsJsonSha256: "a".repeat(64),
@@ -9,9 +9,10 @@ const expected: StateExpectation = {
 };
 
 const manifest: StateManifest = {
-  version: 1,
+  version: 2,
   ...expected,
   stateBytes: 17_000_000,
+  stateSha256: "c".repeat(64),
   builtAt: "2026-11-25T12:00:00.000Z",
 };
 
@@ -40,10 +41,42 @@ describe("checkStateManifest", () => {
     ["a missing manifest", undefined],
     ["null", null],
     ["a non-object", "state.bin.zst"],
-    ["an unknown version", { ...manifest, version: 2 }],
-    ["a manifest without the hash", { ...manifest, fsJsonSha256: undefined }],
+    ["an older version without the state hash", { ...manifest, version: 1, stateSha256: undefined }],
+    ["an unknown version", { ...manifest, version: 3 }],
+    ["a manifest without the index hash", { ...manifest, fsJsonSha256: undefined }],
+    ["a manifest without the state hash", { ...manifest, stateSha256: undefined }],
+    ["a manifest without the state size", { ...manifest, stateBytes: "17000000" }],
   ])("rejects %s", (_, value) => {
     expect(checkStateManifest(value, expected).ok).toBe(false);
+  });
+});
+
+describe("checkStateFile", () => {
+  const state = new TextEncoder().encode("abc").buffer as ArrayBuffer;
+  const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+  it("accepts the file the manifest describes", async () => {
+    expect(await checkStateFile(state, { stateBytes: 3, stateSha256: abc })).toEqual({ ok: true });
+  });
+
+  it("rejects a missing file", async () => {
+    expect(await checkStateFile(undefined, { stateBytes: 3, stateSha256: abc })).toEqual({
+      ok: false,
+      reason: "could not fetch the state file",
+    });
+  });
+
+  it("rejects a truncated file", async () => {
+    const check = await checkStateFile(state.slice(0, 2), { stateBytes: 3, stateSha256: abc });
+    expect(!check.ok && check.reason).toBe("state file is 2 bytes, manifest says 3");
+  });
+
+  it("rejects a file of the right size with different contents", async () => {
+    const check = await checkStateFile(new TextEncoder().encode("abd").buffer as ArrayBuffer, {
+      stateBytes: 3,
+      stateSha256: abc,
+    });
+    expect(!check.ok && check.reason).toMatch(/SHA-256/);
   });
 });
 

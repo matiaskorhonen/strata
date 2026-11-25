@@ -5,7 +5,7 @@
 //
 // This module has no imports so the Node build script can load it directly.
 
-export const STATE_MANIFEST_VERSION = 1;
+export const STATE_MANIFEST_VERSION = 2;
 
 export interface StateManifest {
   version: typeof STATE_MANIFEST_VERSION;
@@ -17,6 +17,8 @@ export interface StateManifest {
   cmdline: string;
   /** Size of `state.bin.zst` in bytes. */
   stateBytes: number;
+  /** SHA-256 (hex) of `state.bin.zst`, so a missing or damaged file is caught before v86 sees it. */
+  stateSha256: string;
   builtAt: string;
 }
 
@@ -49,7 +51,32 @@ export function checkStateManifest(manifest: unknown, expected: StateExpectation
       };
     }
   }
+  if (typeof m.stateSha256 !== "string" || !Number.isSafeInteger(m.stateBytes)) {
+    return { ok: false, reason: "manifest does not describe the state file" };
+  }
   return { ok: true, manifest: m as StateManifest };
+}
+
+/**
+ * Checks the downloaded `state.bin.zst` against its manifest. v86 can't
+ * recover from a bad state once it starts restoring it, so the page checks
+ * first and cold boots on any mismatch.
+ */
+export async function checkStateFile(
+  state: ArrayBuffer | undefined,
+  manifest: Pick<StateManifest, "stateBytes" | "stateSha256">,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (!state) return { ok: false, reason: "could not fetch the state file" };
+  if (state.byteLength !== manifest.stateBytes) {
+    return {
+      ok: false,
+      reason: `state file is ${state.byteLength} bytes, manifest says ${manifest.stateBytes}`,
+    };
+  }
+  if ((await sha256Hex(state)) !== manifest.stateSha256) {
+    return { ok: false, reason: "state file SHA-256 does not match the manifest" };
+  }
+  return { ok: true };
 }
 
 /** Lowercase hex SHA-256, using Web Crypto (browsers in a secure context, and Node). */

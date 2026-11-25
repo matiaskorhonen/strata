@@ -42,13 +42,14 @@ term.focus();
 
 const DIM = (text: string) => `\x1b[2m${text}\x1b[0m\r\n`;
 
-const plan = await planBoot(guest, base, v86Version);
-if (plan.mode === "state") {
-  term.write(DIM(`Restoring saved state (${(plan.stateBytes / 2 ** 20).toFixed(1)} MiB)...`));
-} else if (plan.rejected) {
+const plan = await planBoot(guest, base, v86Version, {
+  onStateDownload: (bytes) =>
+    term.write(DIM(`Restoring saved state (${(bytes / 2 ** 20).toFixed(1)} MiB)...`)),
+});
+if (plan.mode === "cold" && plan.rejected) {
   console.warn(`strata: not using the saved state (${plan.reason}); cold booting`);
-  term.write(DIM(`Saved state doesn't match this image (${plan.reason}); booting from scratch.`));
-} else {
+  term.write(DIM(`Can't use the saved state (${plan.reason}); booting from scratch.`));
+} else if (plan.mode === "cold") {
   console.info(`strata: cold booting (${plan.reason})`);
 }
 
