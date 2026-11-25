@@ -58,7 +58,10 @@ const batcher = new SerialBatcher(
   (cb) => requestAnimationFrame(cb),
 );
 emulator.add_listener("serial0-output-byte", (byte) => batcher.push(byte));
-term.onData((data) => emulator.serial0_send(data));
+// serial0_send() sends one UTF-16 code unit per byte, which mangles anything
+// outside ASCII, so encode the terminal's input as UTF-8 ourselves.
+const utf8 = new TextEncoder();
+term.onData((data) => emulator.serial_send_bytes(0, utf8.encode(data)));
 
 // Handles for debugging from the console and for the end-to-end tests.
 Object.assign(window, { strata: { emulator, term } });

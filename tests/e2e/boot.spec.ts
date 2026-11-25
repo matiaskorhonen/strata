@@ -74,3 +74,19 @@ test("Ctrl-C interrupts the foreground command", async () => {
   const lines = await screenLines(page);
   expect(lines.join("\n")).not.toContain("\nnot-interrupted");
 });
+
+test("non-ASCII input round-trips as UTF-8", async () => {
+  // Playwright types characters missing from its US layout as plain
+  // insertText, which ghostty-web ignores (it handles keydown, paste and IME
+  // composition), so paste them instead.
+  await page.keyboard.type("echo ");
+  await page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    document.activeElement!.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  }, "ä€🙂");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await outputAfter(page, `${PROMPT}echo ä€🙂`))[0]).toBe("ä€🙂");
+});
