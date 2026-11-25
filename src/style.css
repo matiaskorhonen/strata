@@ -1,0 +1,13 @@
+:root {
+  color-scheme: dark;
+  background: #101216;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+#terminal {
+  position: fixed;
+  inset: 8px;
+}
