@@ -115,10 +115,11 @@ There are two jobs:
 The `image` job caches Docker layers in the GitHub Actions cache, so an
 unchanged guest image and Rubies aren't rebuilt from scratch. The build
 scripts do this when `STRATA_DOCKER_CACHE` is set to a cache backend such as
-`type=gha`: each `docker build` then gets `--cache-from`/`--cache-to` with a
-scope per image, and `--load`. Unset (the default locally), they run a plain
-`docker build`. CI sets a `docker-container` buildx builder as the default
-so `docker build` can export to the cache. The export, 9p
+`type=gha`: they then build with `docker buildx build` (on the builder named
+by `BUILDX_BUILDER`) with `--cache-from`/`--cache-to`, a scope per image, and
+`--load`. Unset (the default locally), they run a plain `docker build`. CI
+uses a `docker-container` buildx builder, since the default `docker` driver on
+its runners can't export a cache. The export, 9p
 conversion and saved state are redone on every run. Both Dockerfiles run
 `apt-get update --error-on=any`, so an unreachable or changed bookworm mirror
 fails at the fetch with the mirror's error rather than later as a missing
