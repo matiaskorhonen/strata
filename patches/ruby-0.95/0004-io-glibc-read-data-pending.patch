@@ -1,0 +1,19 @@
+Modern glibc doesn't define _STDIO_USES_IOSTREAM or _IO_fpos_t, so io.c
+fell back to an undefined ReadDataPending(); detect glibc and use its
+_IO_read_ptr/_IO_read_end fields. Adapted from all-ruby's glibc-stdio2.diff.
+
+diff --git a/io.c b/io.c
+index 47bd4b0..b63a634 100644
+--- a/io.c
++++ b/io.c
+@@ -1033,8 +1033,8 @@ rb_xstring(str)
+ 
+ struct timeval *time_timeval();
+ 
+-#ifdef _STDIO_USES_IOSTREAM  /* GNU libc */
+-#  ifdef _IO_fpos_t
++#if defined(__GLIBC__) || defined(_STDIO_USES_IOSTREAM)  /* GNU libc */
++#  if defined(__GLIBC__) || defined(_IO_fpos_t)
+ #    define READ_DATA_PENDING(fp) ((fp)->_IO_read_ptr < (fp)->_IO_read_end)
+ #  else
+ #    define READ_DATA_PENDING(fp) ((fp)->_gptr < (fp)->_egptr)
