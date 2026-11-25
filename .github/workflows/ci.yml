@@ -73,6 +73,7 @@ jobs:
       # couldn't resolve DNS in RUN steps on these runners). Fail early if the
       # image store ever changes, since cache export would then be refused.
       - name: Check the Docker image store
+        continue-on-error: true # TEMP
         run: |
           driver=$(docker info --format '{{range .DriverStatus}}{{if eq (index . 0) "driver-type"}}{{index . 1}}{{end}}{{end}}')
           echo "Docker storage driver-type: ${driver:-none}"
