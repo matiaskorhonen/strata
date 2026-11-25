@@ -75,8 +75,12 @@ jobs:
       # A docker-container builder, set as the default for `docker build`, so
       # the scripts' plain `docker build` calls can export to the gha cache
       # (24.04's Docker doesn't use the containerd image store, so the
-      # default docker driver can't).
+      # default docker driver can't). `install` aliases `docker build` to
+      # `docker buildx build`; without it Docker 28's `docker build` ignores
+      # the selected builder.
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          install: true
       # Exposes ACTIONS_RUNTIME_TOKEN and the cache URLs to run steps, which
       # the gha cache backend needs.
       - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
