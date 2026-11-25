@@ -79,9 +79,19 @@ jobs:
       - id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - run: echo "BUILDX_BUILDER=${{ steps.buildx.outputs.name }}" >> "$GITHUB_ENV"
-      # Exposes ACTIONS_RUNTIME_TOKEN and the cache URLs to run steps, which
-      # the gha cache backend needs.
-      - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
+      # The runner only gives actions, not run steps, the token and URLs that
+      # BuildKit's gha cache backend reads. Export just those to the later
+      # steps (the token stays masked in logs).
+      - name: Expose the Actions cache to docker buildx
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            for (const name of ["ACTIONS_RUNTIME_TOKEN", "ACTIONS_CACHE_URL", "ACTIONS_RESULTS_URL", "ACTIONS_CACHE_SERVICE_V2"]) {
+              const value = process.env[name];
+              if (value) core.exportVariable(name, value);
+              else core.info(`${name} is not set`);
+            }
+            if (!process.env.ACTIONS_RUNTIME_TOKEN) core.setFailed("ACTIONS_RUNTIME_TOKEN is not set; the gha cache can't be used");
 
       - run: pnpm fetch:v86
       - run: pnpm test:ruby
