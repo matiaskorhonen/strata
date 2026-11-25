@@ -88,20 +88,18 @@ jobs:
         continue-on-error: true
         run: |
           img=i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f
-          t() { echo "=== $*"; "$@" 2>&1 | tail -5; echo "exit=$?"; }
-          t docker run --rm --platform linux/386 $img getent hosts deb.debian.org
-          t docker run --rm --platform linux/386 $img getent ahostsv4 deb.debian.org
-          t docker run --rm --platform linux/386 $img getent hosts 140.82.112.3
-          t docker run --rm --platform linux/386 --security-opt seccomp=unconfined $img getent hosts deb.debian.org
-          t docker run --rm --platform linux/386 --network host $img getent hosts deb.debian.org
-          t docker run --rm --platform linux/386 $img sh -c 'apt-get update --error-on=any 2>&1 | tail -3'
-          t docker run --rm --platform linux/386 --security-opt seccomp=unconfined $img sh -c 'apt-get update --error-on=any 2>&1 | tail -3'
-          t docker run --rm --platform linux/386 $img sh -c 'echo > /dev/tcp/140.82.112.3/443 && echo tcp-ok' 
-          t docker run --rm --platform linux/386 $img bash -c 'exec 3<>/dev/udp/168.63.129.16/53 && echo udp-open'
-          t docker run --rm --platform linux/386 $img cat /proc/version
-          t grep -i -E 'IA32|COMPAT' /boot/config-$(uname -r)
-          t sh -c 'dmesg 2>/dev/null | tail -5 || sudo dmesg | tail -5'
-          t sudo dmesg | grep -iE 'audit|seccomp|ia32|syscall' | tail -10
+          docker version --format 'docker {{.Server.Version}} containerd {{range .Server.Components}}{{.Name}}={{.Version}} {{end}}'
+          dpkg -l | grep -E 'libseccomp|docker|containerd|runc' | awk '{print $2, $3}'
+          docker info --format '{{.SecurityOptions}}'
+          echo "=== build before"
+          printf 'FROM %s\nRUN apt-get update --error-on=any 2>&1 | tail -2\n' "$img" | docker build --no-cache --platform linux/386 --progress=plain - 2>&1 | grep -E '^#[0-9]+ [0-9.]+ ' | tail -3
+          echo '{"seccomp-profile": "unconfined"}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{.SecurityOptions}}'
+          echo "=== run after"
+          docker run --rm --platform linux/386 $img bash -c 'exec 3<>/dev/udp/168.63.129.16/53 && echo udp-open'
+          echo "=== build after"
+          printf 'FROM %s\nRUN apt-get update --error-on=any 2>&1 | tail -2\n' "$img" | docker build --no-cache --platform linux/386 --progress=plain - 2>&1 | grep -E '^#[0-9]+ [0-9.]+ ' | tail -3
           exit 1
       - run: pnpm fetch:v86
       - run: pnpm test:ruby
