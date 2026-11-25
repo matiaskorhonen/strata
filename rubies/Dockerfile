@@ -11,7 +11,7 @@ ARG BASE_IMAGE=i386/debian:bookworm@sha256:d7b4cda12aec9a2cca14c6720f4825664673e
 
 FROM ${BASE_IMAGE} AS build
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && \
+RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
         bison \
         build-essential \

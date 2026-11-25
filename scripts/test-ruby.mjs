@@ -42,7 +42,16 @@ const expect = (want) => (out) =>
   out === want ? null : `expected ${JSON.stringify(want)}, got ${JSON.stringify(out)}`;
 
 check("print from -e", [ruby, "-e", 'print "hello\\n"'], expect("hello\n"));
-check("i386 binary", ["uname", "-m"], expect("i686\n"));
+// Not `uname -m`: on an x86_64 host the container runs natively and reports
+// x86_64. Check the ELF header instead: 32-bit class (01) and machine EM_386 (3).
+check(
+  "i386 binary",
+  ["sh", "-c", `f="$(readlink -f "$(command -v ${ruby})")"; od -An -tx1 -j4 -N1 "$f"; od -An -tu2 -j18 -N2 "$f"`],
+  (out) => {
+    const got = out.trim().split(/\s+/).join(" ");
+    return got === "01 3" ? null : `expected ELF class 01 and machine 3, got ${JSON.stringify(got)}`;
+  },
+);
 check("sample/fib.rb", [ruby, "fib.rb"], expect("6765\n"));
 check("sample/sieve.rb", [ruby, "sieve.rb", "30"], expect("1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n"));
 // test.rb runs "./ruby" and writes scratch files in the current directory, as
