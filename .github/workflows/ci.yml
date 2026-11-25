@@ -87,15 +87,22 @@ jobs:
       - name: DNS diagnostics (temporary)
         continue-on-error: true
         run: |
-          set -x
-          cat /etc/resolv.conf
-          resolvectl status || true
-          getent hosts deb.debian.org || echo "host: deb.debian.org FAILED"
-          getent hosts github.com || echo "host: github.com FAILED"
-          docker run --rm debian:bookworm-slim sh -c 'cat /etc/resolv.conf; getent hosts deb.debian.org || echo "run bridge: deb FAILED"; getent hosts github.com || echo "run bridge: github FAILED"'
-          docker run --rm --network host debian:bookworm-slim sh -c 'getent hosts deb.debian.org || echo "run host-net: deb FAILED"'
-          printf 'FROM debian:bookworm-slim\nRUN cat /etc/resolv.conf; getent hosts deb.debian.org || echo "build: deb FAILED"; getent hosts github.com || echo "build: github FAILED"\n' | docker build --no-cache --progress=plain -
-          cat /etc/docker/daemon.json || true
+          img=i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f
+          t() { echo "=== $*"; "$@" 2>&1 | tail -5; echo "exit=$?"; }
+          t docker run --rm --platform linux/386 $img getent hosts deb.debian.org
+          t docker run --rm --platform linux/386 $img getent ahostsv4 deb.debian.org
+          t docker run --rm --platform linux/386 $img getent hosts 140.82.112.3
+          t docker run --rm --platform linux/386 --security-opt seccomp=unconfined $img getent hosts deb.debian.org
+          t docker run --rm --platform linux/386 --network host $img getent hosts deb.debian.org
+          t docker run --rm --platform linux/386 $img sh -c 'apt-get update --error-on=any 2>&1 | tail -3'
+          t docker run --rm --platform linux/386 --security-opt seccomp=unconfined $img sh -c 'apt-get update --error-on=any 2>&1 | tail -3'
+          t docker run --rm --platform linux/386 $img sh -c 'echo > /dev/tcp/140.82.112.3/443 && echo tcp-ok' 
+          t docker run --rm --platform linux/386 $img bash -c 'exec 3<>/dev/udp/168.63.129.16/53 && echo udp-open'
+          t docker run --rm --platform linux/386 $img cat /proc/version
+          t grep -i -E 'IA32|COMPAT' /boot/config-$(uname -r)
+          t sh -c 'dmesg 2>/dev/null | tail -5 || sudo dmesg | tail -5'
+          t sudo dmesg | grep -iE 'audit|seccomp|ia32|syscall' | tail -10
+          exit 1
       - run: pnpm fetch:v86
       - run: pnpm test:ruby
       - run: pnpm build:image
