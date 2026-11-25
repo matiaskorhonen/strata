@@ -67,9 +67,19 @@ jobs:
             exit 1
           fi
 
-      # A docker-container builder, set as the default for `docker build`, so
-      # the scripts' plain `docker build` calls can use the gha cache backend.
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The scripts' plain `docker build` uses the daemon's default builder.
+      # With the containerd image store (the runner default) it can export to
+      # the gha cache directly, so no docker-container builder is needed (one
+      # couldn't resolve DNS in RUN steps on these runners). Fail early if the
+      # image store ever changes, since cache export would then be refused.
+      - name: Check the Docker image store
+        run: |
+          driver=$(docker info --format '{{range .DriverStatus}}{{if eq (index . 0) "driver-type"}}{{index . 1}}{{end}}{{end}}')
+          echo "Docker storage driver-type: ${driver:-none}"
+          if [ "$driver" != io.containerd.snapshotter.v1 ]; then
+            echo "::error::Docker isn't using the containerd image store; the docker driver can't export to the gha cache"
+            exit 1
+          fi
       # Exposes ACTIONS_RUNTIME_TOKEN and the cache URLs to run steps, which
       # the gha cache backend needs.
       - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0

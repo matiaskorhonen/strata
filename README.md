@@ -115,8 +115,12 @@ unchanged guest image and Rubies aren't rebuilt from scratch. The build
 scripts do this when `STRATA_DOCKER_CACHE` is set to a cache backend such as
 `type=gha`: each `docker build` then gets `--cache-from`/`--cache-to` with a
 scope per image, and `--load`. Unset (the default locally), they run a plain
-`docker build`. The export, 9p conversion and saved state are redone on every
-run. When the e2e tests fail, the Playwright HTML report and traces are
+`docker build`. CI uses the default `docker` builder, which can export to the
+cache because the runners use the containerd image store. The export, 9p
+conversion and saved state are redone on every run. Both Dockerfiles run
+`apt-get update --error-on=any`, so an unreachable or changed bookworm mirror
+fails at the fetch with the mirror's error rather than later as a missing
+package. When the e2e tests fail, the Playwright HTML report and traces are
 uploaded as the `playwright-report` artifact.
 
 ## Historic Rubies
