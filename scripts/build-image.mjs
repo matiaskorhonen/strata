@@ -2,7 +2,8 @@
 // Build a guest image for v86 and convert it to a lazily loaded 9p store:
 //
 //   docker build --platform linux/386  images/<name>/
-//   docker export                      build/images/<name>/rootfs.tar
+//   docker export                      build/images/<name>/export.tar
+//   filter-rootfs.py                   build/images/<name>/rootfs.tar
 //   fs2json.py --zstd                  public/images/<name>/fs.json
 //   copy-to-sha256.py --zstd           public/images/<name>/flat/
 //
@@ -51,14 +52,14 @@ function run(cmd, args, { allowFail = false } = {}) {
 }
 
 await mkdir(work, { recursive: true });
-const tar = join(work, "rootfs.tar");
+const exported = join(work, "export.tar");
 
 run("docker", ["build", "--platform", "linux/386", "--tag", tag, context]);
 
 run("docker", ["rm", "--force", container], { allowFail: true });
 run("docker", ["create", "--platform", "linux/386", "--name", container, tag]);
 try {
-  run("docker", ["export", "--output", tar, container]);
+  run("docker", ["export", "--output", exported, container]);
 } finally {
   run("docker", ["rm", "--force", container], { allowFail: true });
 }
@@ -73,13 +74,15 @@ const python = (script, ...args) =>
   run("docker", [
     "run", "--rm", ...user,
     "--volume", `${tools}:/tools:ro`,
-    "--volume", `${work}:/work:ro`,
+    "--volume", `${join(root, "scripts")}:/scripts:ro`,
+    "--volume", `${work}:/work`,
     "--volume", `${out}:/out`,
-    PYTHON_IMAGE, "python3", "-I", `/tools/${script}`, ...args,
+    PYTHON_IMAGE, "python3", "-I", script, ...args,
   ]);
 
-python("fs2json.py", "--zstd", "--out", "/out/fs.json", "/work/rootfs.tar");
-python("copy-to-sha256.py", "--zstd", "/work/rootfs.tar", "/out/flat");
+python("/scripts/filter-rootfs.py", "/work/export.tar", "/work/rootfs.tar");
+python("/tools/fs2json.py", "--zstd", "--out", "/out/fs.json", "/work/rootfs.tar");
+python("/tools/copy-to-sha256.py", "--zstd", "/work/rootfs.tar", "/out/flat");
 
 const { size } = await stat(join(out, "fs.json"));
 console.log(`\nWrote ${relative(root, out)}/ (fs.json: ${(size / 1024).toFixed(0)} KiB)`);

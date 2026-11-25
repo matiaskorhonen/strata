@@ -27,7 +27,7 @@ RUN passwd -d root && \
 RUN systemctl mask \
         apt-daily.timer apt-daily-upgrade.timer \
         e2scrub_all.timer fstrim.timer \
-        getty@tty1.service \
+        getty@tty1.service getty-static.service \
         systemd-timesyncd.service 2>/dev/null || true
 
 # Root over 9p. Debian's stock "local" boot script expects a block device, so
