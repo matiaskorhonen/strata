@@ -97,6 +97,28 @@ stdin and ended with Ctrl-D, and interrupt a busy loop with Ctrl-C. The
 fallback tests serve a `state.json` with the wrong index hash, a missing state
 file and a corrupted one, and check that the page cold boots each time.
 
+## Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and
+every push to `main`, on `ubuntu-latest` x86_64 runners, where `linux/386`
+containers run natively (the workflow fails if a QEMU handler for i386 is
+registered). Node comes from `.node-version` and pnpm from `packageManager`.
+There are two jobs:
+
+| Job | Steps |
+| --- | --- |
+| `check` | `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test` |
+| `image` | `pnpm fetch:v86`, `pnpm test:ruby`, `pnpm build:image` (including the saved state), `pnpm build`, then `pnpm test:e2e` in Chromium |
+
+The `image` job caches Docker layers in the GitHub Actions cache, so an
+unchanged guest image and Rubies aren't rebuilt from scratch. The build
+scripts do this when `STRATA_DOCKER_CACHE` is set to a cache backend such as
+`type=gha`: each `docker build` then gets `--cache-from`/`--cache-to` with a
+scope per image, and `--load`. Unset (the default locally), they run a plain
+`docker build`. The export, 9p conversion and saved state are redone on every
+run. When the e2e tests fail, the Playwright HTML report and traces are
+uploaded as the `playwright-report` artifact.
+
 ## Historic Rubies
 
 Old Ruby releases are built separately from the guest image, for 32-bit x86
@@ -163,6 +185,7 @@ rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the gu
 rubies/versions.json       Pinned Ruby tarballs and known test failures
 patches/ruby-<version>/    Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
+.github/workflows/ci.yml   CI: unit tests, image build and e2e tests
 src/guest.ts               Guest definitions and v86 options shared with the state build
 src/state.ts               Saved-state manifest check
 src/boot.ts                Chooses between restoring the saved state and a cold boot

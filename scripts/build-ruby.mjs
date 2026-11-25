@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { dockerCacheArgs } from "./docker-cache.mjs";
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -41,6 +42,7 @@ export function buildRuby(version) {
     "--build-arg", `RUBY_TARBALL_SHA256=${sha256}`,
     "--target", "ruby",
     "--tag", imageTag(version),
+    ...dockerCacheArgs(`ruby-${version}`),
     join(root, "rubies"),
   ];
   console.log(`$ docker ${args.join(" ")}`);

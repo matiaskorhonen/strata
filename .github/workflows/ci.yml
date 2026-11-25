@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      # pnpm comes from packageManager in package.json.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Read by scripts/docker-cache.mjs: cache each image's layers in the
+      # GitHub Actions cache, one scope per image.
+      STRATA_DOCKER_CACHE: type=gha
+      BUILDKIT_PROGRESS: plain
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+
+      # The x86_64 runners run i386 binaries natively. Fail loudly if a QEMU
+      # binfmt handler for i386 has been registered, since it would silently
+      # make every build step many times slower.
+      - name: Check that linux/386 runs natively
+        run: |
+          uname -m
+          ls /proc/sys/fs/binfmt_misc/
+          if [ -e /proc/sys/fs/binfmt_misc/qemu-i386 ]; then
+            echo "::error::qemu-i386 binfmt handler is registered; linux/386 would run under emulation"
+            exit 1
+          fi
+          docker run --rm --platform linux/386 i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f uname -m
+
+      # A docker-container builder, set as the default for `docker build`, so
+      # the scripts' plain `docker build` calls can use the gha cache backend.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Exposes ACTIONS_RUNTIME_TOKEN and the cache URLs to run steps, which
+      # the gha cache backend needs.
+      - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
+
+      - run: pnpm fetch:v86
+      - run: pnpm test:ruby
+      - run: pnpm build:image
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Disk usage
+        if: always()
+        run: |
+          df -h /
+          du -sh build public/images dist 2>/dev/null || true
+          docker system df

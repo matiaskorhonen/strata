@@ -17,6 +17,7 @@ import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildRuby } from "./build-ruby.mjs";
+import { dockerCacheArgs } from "./docker-cache.mjs";
 
 // Python >= 3.14 ships zstd in the standard library, which the tools use.
 const PYTHON_IMAGE =
@@ -82,7 +83,9 @@ for (const version of versions) {
 run("docker", [
   "build", "--platform", "linux/386",
   "--build-context", `rubies=${rubies}`,
-  "--tag", tag, context,
+  "--tag", tag,
+  ...dockerCacheArgs(`image-${name}`),
+  context,
 ]);
 
 run("docker", ["rm", "--force", container], { allowFail: true });
