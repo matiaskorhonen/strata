@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { debian, guestUrls } from "../../src/guest";
+import { debian, guestUrls, v86MachineOptions } from "../../src/guest";
 
 describe("guestUrls", () => {
-  it("points at the image's index and flat store under the base URL", () => {
+  it("points at the image's index, flat store and saved state under the base URL", () => {
     expect(guestUrls(debian, "/")).toEqual({
       basefs: "/images/debian/fs.json",
       baseurl: "/images/debian/flat/",
+      stateManifest: "/images/debian/state.json",
+      state: "/images/debian/state.bin.zst",
     });
   });
 
@@ -20,5 +22,15 @@ describe("debian guest", () => {
     expect(debian.memoryMiB).toBe(128);
     expect(debian.cmdline).toContain("root=host9p");
     expect(debian.cmdline).toContain("console=ttyS0");
+  });
+});
+
+describe("v86MachineOptions", () => {
+  it("sizes memory from the guest so the saved state matches the page", () => {
+    expect(v86MachineOptions(debian)).toMatchObject({
+      memory_size: 128 * 1024 * 1024,
+      cmdline: debian.cmdline,
+      bzimage_initrd_from_filesystem: true,
+    });
   });
 });

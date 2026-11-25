@@ -5,7 +5,9 @@ import "@fontsource/monaspace-neon/700-italic.css";
 import { FitAddon, init, Terminal } from "ghostty-web";
 import { V86 } from "v86";
 import v86WasmUrl from "v86/build/v86.wasm?url";
-import { debian, guestUrls } from "./guest";
+import { version as v86Version } from "v86/package.json";
+import { planBoot } from "./boot";
+import { debian, v86MachineOptions } from "./guest";
 import { SerialBatcher } from "./serial-batcher";
 import "./style.css";
 
@@ -38,20 +40,35 @@ fit.fit();
 fit.observeResize();
 term.focus();
 
+const DIM = (text: string) => `\x1b[2m${text}\x1b[0m\r\n`;
+
+const plan = await planBoot(guest, base, v86Version, {
+  onStateDownload: (bytes) =>
+    term.write(DIM(`Restoring saved state (${(bytes / 2 ** 20).toFixed(1)} MiB)...`)),
+});
+if (plan.mode === "cold" && plan.rejected) {
+  console.warn(`strata: not using the saved state (${plan.reason}); cold booting`);
+  term.write(DIM(`Can't use the saved state (${plan.reason}); booting from scratch.`));
+} else if (plan.mode === "cold") {
+  console.info(`strata: cold booting (${plan.reason})`);
+}
+
 const emulator = new V86({
+  ...v86MachineOptions(guest),
   wasm_path: v86WasmUrl,
   bios: { url: `${base}bios/seabios.bin` },
   vga_bios: { url: `${base}bios/vgabios.bin` },
-  memory_size: guest.memoryMiB * 1024 * 1024,
-  vga_memory_size: 2 * 1024 * 1024,
-  filesystem: guestUrls(guest, base),
-  bzimage_initrd_from_filesystem: true,
-  cmdline: guest.cmdline,
-  disable_keyboard: true,
-  disable_mouse: true,
-  disable_speaker: true,
+  filesystem: plan.filesystem,
+  ...(plan.mode === "state" ? { initial_state: plan.initial_state } : {}),
   autostart: true,
 });
+
+if (plan.mode === "state") {
+  // The restored shell is sitting at a prompt that was printed during the
+  // build, so nothing is on screen yet. Ctrl-L makes readline clear the screen
+  // and redraw the prompt without touching the history.
+  emulator.add_listener("emulator-loaded", () => emulator.serial0_send("\x0c"));
+}
 
 const batcher = new SerialBatcher(
   (chunk) => term.write(chunk),
@@ -64,4 +81,4 @@ const utf8 = new TextEncoder();
 term.onData((data) => emulator.serial_send_bytes(0, utf8.encode(data)));
 
 // Handles for debugging from the console and for the end-to-end tests.
-Object.assign(window, { strata: { emulator, term } });
+Object.assign(window, { strata: { emulator, term, bootMode: plan.mode } });

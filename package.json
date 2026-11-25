@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:image": "node scripts/build-image.mjs debian",
+    "build:state": "node scripts/build-state.mjs debian",
     "build:all": "pnpm install --frozen-lockfile && pnpm fetch:v86 && pnpm build:image && pnpm build",
     "fetch:v86": "node scripts/fetch-v86-assets.mjs",
     "preview": "vite preview",
