@@ -84,6 +84,18 @@ jobs:
       # the gha cache backend needs.
       - uses: crazy-max/ghaction-github-runtime@04d248b84655b509d8c44dc1d6f990c879747487 # v4.0.0
 
+      - name: DNS diagnostics (temporary)
+        continue-on-error: true
+        run: |
+          set -x
+          cat /etc/resolv.conf
+          resolvectl status || true
+          getent hosts deb.debian.org || echo "host: deb.debian.org FAILED"
+          getent hosts github.com || echo "host: github.com FAILED"
+          docker run --rm debian:bookworm-slim sh -c 'cat /etc/resolv.conf; getent hosts deb.debian.org || echo "run bridge: deb FAILED"; getent hosts github.com || echo "run bridge: github FAILED"'
+          docker run --rm --network host debian:bookworm-slim sh -c 'getent hosts deb.debian.org || echo "run host-net: deb FAILED"'
+          printf 'FROM debian:bookworm-slim\nRUN cat /etc/resolv.conf; getent hosts deb.debian.org || echo "build: deb FAILED"; getent hosts github.com || echo "build: github FAILED"\n' | docker build --no-cache --progress=plain -
+          cat /etc/docker/daemon.json || true
       - run: pnpm fetch:v86
       - run: pnpm test:ruby
       - run: pnpm build:image
