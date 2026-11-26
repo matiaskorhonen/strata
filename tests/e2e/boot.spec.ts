@@ -39,6 +39,8 @@ test("restores the saved state straight to a prompt, without booting", async () 
 
 test("the restored guest is a working i686 shell", async () => {
   await expectUname(page);
+  // TEMP: deliberate failure to check the Playwright report upload.
+  expect(await bootMode(page)).toBe("deliberately-wrong");
 });
 
 test("line editing: backspace and cursor movement", async () => {
