@@ -104,9 +104,9 @@ every push to `main`, on x86_64 runners, where `linux/386` containers run
 natively (the workflow fails if a QEMU handler for i386 is registered). The
 `image` job runs on `ubuntu-24.04` rather than `ubuntu-latest`: on the Ubuntu
 26.04 runner image, Docker's seccomp profile makes `socket()` fail for i386
-binaries, so `apt-get update` can't reach the mirrors. Node comes from `.node-version` (`actions/setup-node`)
-and pnpm from `packageManager` (`pnpm/action-setup`, which also caches the pnpm
-store).
+binaries, so `apt-get update` can't reach the mirrors. `pnpm/setup` installs Node from `.node-version` and pnpm
+from `packageManager`, runs a frozen-lockfile `pnpm install`, and caches the
+pnpm store.
 There are two jobs:
 
 | Job | Steps |
