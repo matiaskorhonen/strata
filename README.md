@@ -92,8 +92,9 @@ runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
 They need the guest image built first. They load the page, check that it
 reaches the shell prompt from the saved state without printing any kernel boot
 messages, check that `uname -m` prints `i686`, and exercise line editing and
-Ctrl-C. The Ruby tests run `ruby-0.95` with `-e`, with a script typed on
-stdin and ended with Ctrl-D, and interrupt a busy loop with Ctrl-C. The
+Ctrl-C. The Ruby tests run each version in `rubies/versions.json` with `-e`,
+with a script typed on stdin and ended with Ctrl-D, and interrupt a busy loop
+with Ctrl-C, using the code and expected output from its `checks`. The
 fallback tests serve a `state.json` with the wrong index hash, a missing state
 file and a corrupted one, and check that the page cold boots each time.
 
@@ -157,16 +158,39 @@ and `libcrypt` it links against.
 pnpm build:ruby
 ```
 
-builds the `strata/ruby-0.95` image, and
+builds a `strata/ruby-<version>` image for every version, and
 
 ```bash
 pnpm test:ruby
 ```
 
-builds it and smoke tests it in the container: `ruby-0.95 -e 'print
-"hello\n"'`, the bundled `sample/fib.rb` and `sample/sieve.rb`, and the bundled
-`sample/test.rb` suite. Pass another version to `scripts/build-ruby.mjs` or
-`scripts/test-ruby.mjs` to use a different entry in `rubies/versions.json`.
+builds each one and smoke tests it in the container: its one-liner with `-e`,
+the bundled sample scripts listed under `checks.samples`, and the bundled
+`sample/test.rb` suite. Pass a version (`pnpm test:ruby 0.95`) to build or test
+just that one.
+
+### Adding a version
+
+Everything about a version is in its `rubies/versions.json` entry, which
+`scripts/rubies.mjs` validates; no script or test names a version. To add one:
+
+1. Add an entry keyed by the version (lowercase letters, digits, `.`, `_` and
+   `-`, since it names the Docker tag and the `ruby-<version>` command):
+
+   | Field | |
+   | --- | --- |
+   | `url`, `sha256` | The release tarball and its SHA-256. |
+   | `knownTestFailures` | Optional: `sample/test.rb` cases that fail because of bugs in the release itself. |
+   | `checks.oneLiner` | `code` run with `-e` and its exact `output`, for `test:ruby` and the e2e tests. |
+   | `checks.stdin` | A `script` (an array of lines) typed on stdin in the e2e tests, and the first line of its `output`. |
+   | `checks.busyLoop` | Code for `-e` that never finishes, interrupted with Ctrl-C in the e2e tests. |
+   | `checks.samples` | Bundled `sample/` scripts for `test:ruby`: `script`, optional `args`, and exact `output`. |
+
+   Syntax varies between releases (0.95 has `while TRUE` but no `loop do`), so
+   write the checks in that version's dialect, and pick samples it ships.
+2. Put its patch series in `patches/ruby-<version>/`, if it needs one.
+3. Run `pnpm test:ruby <version>` until it passes, then `pnpm build:image` and
+   `pnpm test:e2e`, which pick it up automatically.
 
 The tarball URL and the workarounds come from
 [ruby/all-ruby](https://github.com/ruby/all-ruby). Ruby 0.95 is configured with
@@ -197,7 +221,7 @@ the test fails if anything else fails, or if that case starts passing.
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
-rubies/versions.json       Pinned Ruby tarballs and known test failures
+rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
 patches/ruby-<version>/    Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
 .github/workflows/ci.yml   CI: unit tests, image build and e2e tests
