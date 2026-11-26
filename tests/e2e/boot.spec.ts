@@ -1,7 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   bootMode,
+  expectGuestClock,
   expectUname,
+  expectWelcome,
   kernelMessages,
   outputAfter,
   PROMPT,
@@ -35,6 +37,14 @@ test("restores the saved state straight to a prompt, without booting", async () 
   console.log(`prompt after ${(promptAfterMs / 1000).toFixed(1)} s`);
   expect(await bootMode(page)).toBe("state");
   expect(kernelMessages(await screenLines(page))).toEqual([]);
+});
+
+test("a welcome above the prompt lists every Ruby", async () => {
+  await expectWelcome(page);
+});
+
+test("the restored guest's clock is the browser's, not the build's", async () => {
+  await expectGuestClock(page);
 });
 
 test("the restored guest is a working i686 shell", async () => {

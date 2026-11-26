@@ -57,6 +57,11 @@ RUN echo 'LANG=C.UTF-8' > /etc/default/locale && \
 # Colored prompt for root.
 COPY root.bashrc /root/.bashrc
 
+# Sets the clock from the time the page sends on the second serial port.
+COPY --chmod=755 clock/strata-clock /usr/local/sbin/strata-clock
+COPY clock/strata-clock.service /etc/systemd/system/strata-clock.service
+RUN systemctl enable strata-clock.service
+
 # Historic Rubies, staged from their build images (rubies/Dockerfile) by
 # scripts/build-image.mjs: /opt/ruby/<version>/ and /usr/local/bin/ruby-<version>.
 COPY --from=rubies . /

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { constants, zstdCompress } from "node:zlib";
 import { promisify } from "node:util";
 import { V86 } from "v86";
-import { guests, v86MachineOptions } from "../src/guest.ts";
+import { CLOCK_SERIAL, clockLine, endsWithPrompt, guests, stripEscapes, v86MachineOptions } from "../src/guest.ts";
 import { STATE_MANIFEST_VERSION, sha256Hex } from "../src/state.ts";
 
 const BOOT_TIMEOUT_MS = 15 * 60_000;
@@ -58,8 +58,6 @@ const emulator = new V86({
   autostart: true,
 });
 
-// Strip OSC (window title) and CSI (color) escapes to match the plain prompt.
-const ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 const decoder = new TextDecoder();
 let serial = "";
 let waiter = null;
@@ -68,7 +66,7 @@ emulator.add_listener("serial0-output-byte", (byte) => {
   const text = decoder.decode(new Uint8Array([byte]), { stream: true });
   if (process.env.VERBOSE) process.stdout.write(text);
   serial += text;
-  if (waiter && serial.replace(ESCAPES, "").endsWith(guest.prompt)) {
+  if (waiter && endsWithPrompt(serial, guest)) {
     const resolve = waiter;
     waiter = null;
     resolve();
@@ -81,11 +79,22 @@ function nextPrompt() {
   return new Promise((resolve) => (waiter = resolve));
 }
 
-/** Sends a command the shell keeps out of its history (leading space, HISTCONTROL=ignoreboth). */
+/**
+ * Sends a command the shell keeps out of its history (leading space,
+ * HISTCONTROL=ignoreboth) and returns its output, without colors.
+ */
 async function run(command) {
   const prompt = nextPrompt();
   emulator.serial0_send(` ${command}\n`);
   await prompt;
+  const lines = stripEscapes(serial).replaceAll("\r", "").split("\n");
+  // Drop the echoed command line and the next prompt.
+  return lines.slice(1, -1).join("\n");
+}
+
+/** Writes a time to the guest's strata-clock service, as the page does after a restore. */
+function sendClock(ms) {
+  emulator.serial_send_bytes(CLOCK_SERIAL, new TextEncoder().encode(clockLine(ms)));
 }
 
 const timeout = setTimeout(() => {
@@ -98,9 +107,31 @@ console.log(`Booting ${guest.name} in v86 ${v86Version} (set VERBOSE=1 to see th
 await nextPrompt();
 console.log(`Shell prompt after ${((Date.now() - start) / 1000).toFixed(1)} s`);
 
-// Let systemd finish starting units, keep later kernel messages off the
-// console, and drop the page cache so the state is smaller.
-await run("systemctl is-system-running --wait >/dev/null; dmesg -n 1; sync; echo 3 >/proc/sys/vm/drop_caches");
+// Let systemd finish starting units, and keep later kernel messages off the
+// console.
+await run("systemctl is-system-running --wait >/dev/null; dmesg -n 1");
+
+// The page sets the clock after a restore by writing to the second serial
+// port, so the clock service must be reading it when the state is saved. Set
+// a time that can't be the current one, check it took, and set it back.
+const CLOCK_PROBE_MS = Date.UTC(2000, 0, 1);
+for (let attempt = 1; ; attempt++) {
+  sendClock(CLOCK_PROBE_MS);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const year = (await run("date -u +%Y")).trim();
+  if (year === "2000") break;
+  if (attempt === 20) {
+    console.error(`strata-clock did not set the clock (guest year ${JSON.stringify(year)}); its status:`);
+    console.error(await run("systemctl status --no-pager strata-clock"));
+    process.exit(1);
+  }
+}
+sendClock(Date.now());
+await new Promise((resolve) => setTimeout(resolve, 500));
+console.log(`strata-clock is running; guest time ${(await run("date -u +%FT%TZ")).trim()}`);
+
+// Drop the page cache so the state is smaller.
+await run("sync; echo 3 >/proc/sys/vm/drop_caches");
 await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 clearTimeout(timeout);
 

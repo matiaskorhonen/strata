@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadVersions, parseVersions, selectVersions, shellQuote } from "../../scripts/rubies.mjs";
 
 const entry = {
+  released: "2001-02-03",
   url: "https://example.org/ruby-9.9.tar.gz",
   sha256: "a".repeat(64),
   checks: {
@@ -33,6 +34,9 @@ describe("parseVersions", () => {
 
   it.each([
     ["url", undefined, '"9.9".url: expected a non-empty string'],
+    ["released", undefined, '"9.9".released: expected a release date, YYYY-MM-DD'],
+    ["released", "Dec 1995", '"9.9".released: expected a release date, YYYY-MM-DD'],
+    ["released", "1995-02-30", '"9.9".released: expected a release date, YYYY-MM-DD'],
     ["sha256", "abc", '"9.9".sha256: expected 64 lowercase hex digits'],
     ["knownTestFailures", "array 2", '"9.9".knownTestFailures: expected an array of strings'],
     ["checks", undefined, '"9.9".checks: expected an object'],

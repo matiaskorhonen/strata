@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { loadVersions, rubyCommand } from "../../scripts/rubies.mjs";
 
 export const PROMPT = "root@strata:~# ";
 
@@ -45,4 +46,50 @@ export async function expectUname(page: Page) {
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await outputAfter(page, `${PROMPT}uname -m`))[0]).toBe("i686");
   await waitForPromptLine(page);
+}
+
+/** Checks the guest's clock (`date +%s`) is within a few seconds of the browser's. */
+export async function expectGuestClock(page: Page) {
+  await page.keyboard.type("date +%s");
+  await page.keyboard.press("Enter");
+  let guest = NaN;
+  await expect
+    .poll(async () => (guest = Number((await outputAfter(page, `${PROMPT}date +%s`))[0])))
+    .toBeGreaterThan(0);
+  const browser = (await page.evaluate(() => Date.now())) / 1000;
+  expect(Math.abs(guest - browser), `guest ${guest}, browser ${browser}`).toBeLessThan(5);
+  await waitForPromptLine(page);
+}
+
+/** Checks the welcome above the prompt names every Ruby in rubies/versions.json. */
+export async function expectWelcome(page: Page) {
+  const text = (await screenLines(page)).join("\n");
+  for (const { version, released } of loadVersions()) {
+    expect(text).toMatch(new RegExp(`^  ${rubyCommand(version).replaceAll(".", "\\.")} +released ${released}$`, "m"));
+  }
+  expect(text).toMatch(/^Try: ruby-\S+ -e /m);
+}
+
+/**
+ * Starts counting the lines bash's readline accepts, from the guest's serial
+ * output. Readline turns off the tty's echo while it edits a line and turns
+ * it back on when the line is accepted, just after it switches bracketed paste
+ * off (`ESC [?2004l`), so a count that has gone up means keystrokes sent from
+ * then on are echoed.
+ */
+export async function countAcceptedLines(page: Page) {
+  await page.evaluate(() => {
+    const strata = (window as any).strata;
+    strata.acceptedLines = 0;
+    let tail = "";
+    strata.emulator.add_listener("serial0-output-byte", (byte: number) => {
+      tail = (tail + String.fromCharCode(byte)).slice(-8);
+      if (tail === "\x1b[?2004l") strata.acceptedLines++;
+    });
+  });
+}
+
+/** Lines accepted since countAcceptedLines(). */
+export async function acceptedLines(page: Page): Promise<number> {
+  return page.evaluate(() => (window as any).strata.acceptedLines);
 }

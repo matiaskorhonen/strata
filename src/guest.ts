@@ -43,10 +43,38 @@ export function v86MachineOptions(guest: GuestConfig) {
     vga_memory_size: VGA_MEMORY_BYTES,
     bzimage_initrd_from_filesystem: true,
     cmdline: guest.cmdline,
+    // The second serial port (ttyS1) carries the host's time to the guest's
+    // strata-clock service; see clockLine().
+    uart1: true,
     disable_keyboard: true,
     disable_mouse: true,
     disable_speaker: true,
   };
+}
+
+/** v86's number for the serial port that carries the clock (COM2, ttyS1 in the guest). */
+export const CLOCK_SERIAL = 1;
+
+/**
+ * The line to write to the clock port to set the guest's clock to `ms` (Unix
+ * milliseconds). The guest's strata-clock service reads Unix seconds, one per
+ * line, and runs `date -s` with each.
+ */
+export function clockLine(ms: number): string {
+  return `${(ms / 1000).toFixed(3)}\n`;
+}
+
+// OSC (window title) and CSI (color, cursor) escapes.
+const ESCAPES = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+/** `text` without terminal escape sequences. */
+export function stripEscapes(text: string): string {
+  return text.replace(ESCAPES, "");
+}
+
+/** Whether serial output `text` ends with the guest's shell prompt, ignoring colors and titles. */
+export function endsWithPrompt(text: string, guest: GuestConfig): boolean {
+  return stripEscapes(text).endsWith(guest.prompt);
 }
 
 /** URLs of a guest's 9p index, content-addressed file store and saved state. */

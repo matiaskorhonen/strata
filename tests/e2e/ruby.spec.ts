@@ -1,6 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.mjs";
-import { outputAfter, PROMPT, screenLines, waitForPromptLine } from "./terminal";
+import {
+  acceptedLines,
+  countAcceptedLines,
+  outputAfter,
+  PROMPT,
+  screenLines,
+  waitForPromptLine,
+} from "./terminal";
 
 // The same three tests for every version in rubies/versions.json, with the
 // code and expected output from its "checks". Load the page once and run every
@@ -22,6 +29,7 @@ test.beforeAll(async ({ browser }) => {
   });
   await page.goto("/");
   await waitForPromptLine(page, 60_000);
+  await countAcceptedLines(page);
   await page.locator("#terminal").click();
 });
 
@@ -74,11 +82,14 @@ for (const { version, checks } of loadVersions()) {
 
   test(`${ruby} runs a script typed on stdin, ended with Ctrl-D`, async () => {
     const { script, output } = checks.stdin;
+    const accepted = await acceptedLines(page);
     await run(ruby);
-    // Bash's readline turns off the tty's echo while it edits a line, and only
-    // turns it back on when it runs the command, so anything typed before then
-    // reaches Ruby without being echoed. Give the guest a moment to get there.
-    await page.waitForTimeout(1000);
+    // Bash's readline turns off the tty's echo while it edits a line, and
+    // turns it back on when the line is accepted, so anything that arrives
+    // before then reaches Ruby without being echoed, and a Ctrl-D in it is
+    // a literal byte rather than EOF. In the guest that's a few milliseconds
+    // after Enter, before bash forks, but Playwright types faster than that.
+    await expect.poll(() => acceptedLines(page)).toBeGreaterThan(accepted);
     for (const line of script) {
       // Wait for the tty's echo of each line before typing the next.
       await run(line);
