@@ -9,7 +9,8 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   fullyParallel: false,
   workers: 1,
-  reporter: process.env.CI ? "github" : "list",
+  // On CI, also write an HTML report for the workflow to upload on failure.
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${port}/`,
     trace: "retain-on-failure",

@@ -6,7 +6,7 @@ FROM i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && \
+RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
         linux-image-686 \
         systemd-sysv \

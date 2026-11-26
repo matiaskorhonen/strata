@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installs pnpm (no version: from packageManager in package.json) and
+      # Node (from .node-version), then runs pnpm install, which fails without
+      # an up-to-date pnpm-lock.yaml.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node
+          node-version-file: .node-version
+          require-lockfile: true
+          cache: true
+      - run: node --version && pnpm --version
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  image:
+    # Not ubuntu-latest: on the 26.04 image (Docker 29.4, libseccomp 2.6),
+    # Docker's and BuildKit's default seccomp profiles make socket() fail with
+    # ENOSYS for i386 binaries, so no RUN step in a linux/386 image can reach
+    # the network. 24.04 (Docker 28.0, libseccomp 2.5) is fine. The
+    # apt-get update in rubies/Dockerfile fails first if this comes back.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # Read by scripts/docker-cache.mjs: cache each image's layers in the
+      # GitHub Actions cache, one scope per image.
+      STRATA_DOCKER_CACHE: type=gha
+      BUILDKIT_PROGRESS: plain
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Installs pnpm (no version: from packageManager in package.json) and
+      # Node (from .node-version), then runs pnpm install, which fails without
+      # an up-to-date pnpm-lock.yaml.
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node
+          node-version-file: .node-version
+          require-lockfile: true
+          cache: true
+      - run: node --version && pnpm --version
+
+      # The x86_64 runners run i386 binaries natively. Fail loudly if a QEMU
+      # binfmt handler for i386 has been registered, since it would silently
+      # make every build step many times slower.
+      - name: Check that linux/386 runs natively
+        run: |
+          uname -m
+          ls /proc/sys/fs/binfmt_misc/
+          if [ -e /proc/sys/fs/binfmt_misc/qemu-i386 ]; then
+            echo "::error::qemu-i386 binfmt handler is registered; linux/386 would run under emulation"
+            exit 1
+          fi
+          # Natively, the i386 container sees the host kernel's x86_64;
+          # under QEMU user mode it would report i686.
+          machine=$(docker run --rm --platform linux/386 i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f uname -m)
+          echo "linux/386 container: uname -m = $machine"
+          if [ "$machine" != x86_64 ]; then
+            echo "::error::linux/386 container reports $machine; expected x86_64 when running natively"
+            exit 1
+          fi
+
+      # A docker-container builder for the cache: 24.04's Docker doesn't use
+      # the containerd image store, so the default docker driver can't export
+      # to the gha cache. With STRATA_DOCKER_CACHE set, the scripts build with
+      # `docker buildx build`, which uses the builder named by BUILDX_BUILDER.
+      - id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - run: echo "BUILDX_BUILDER=${{ steps.buildx.outputs.name }}" >> "$GITHUB_ENV"
+      # The runner only gives actions, not run steps, the token and URLs that
+      # BuildKit's gha cache backend reads. Export just those to the later
+      # steps (the token stays masked in logs).
+      - name: Expose the Actions cache to docker buildx
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            for (const name of ["ACTIONS_RUNTIME_TOKEN", "ACTIONS_CACHE_URL", "ACTIONS_RESULTS_URL", "ACTIONS_CACHE_SERVICE_V2"]) {
+              const value = process.env[name];
+              if (value) core.exportVariable(name, value);
+              else core.info(`${name} is not set`);
+            }
+            if (!process.env.ACTIONS_RUNTIME_TOKEN) core.setFailed("ACTIONS_RUNTIME_TOKEN is not set; the gha cache can't be used");
+
+      - run: pnpm fetch:v86
+      - run: pnpm test:ruby
+      # build:image skips the export and 9p conversion (several minutes of
+      # copy-to-sha256.py) when build/images/debian/conversion.json matches
+      # the image ID and conversion tools. Restore the newest conversion; the
+      # script checks whether it still matches and redoes it if not.
+      - name: Restore the 9p conversion
+        id: restore-9p
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/images/debian/conversion.json
+            public/images/debian/fs.json
+            public/images/debian/flat
+          # Never an exact match: the real key is only known after the build.
+          key: 9p-debian-restore
+          restore-keys: 9p-debian-
+      - run: pnpm build:image
+      - name: Read the 9p conversion key
+        id: key-9p
+        run: echo "key=9p-debian-$(jq -r .key build/images/debian/conversion.json)" >> "$GITHUB_OUTPUT"
+      - name: Save the 9p conversion
+        if: steps.key-9p.outputs.key != steps.restore-9p.outputs.cache-matched-key
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/images/debian/conversion.json
+            public/images/debian/fs.json
+            public/images/debian/flat
+          key: ${{ steps.key-9p.outputs.key }}
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Disk usage
+        if: always()
+        run: |
+          df -h /
+          du -sh build public/images dist 2>/dev/null || true
+          docker system df
