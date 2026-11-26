@@ -18,16 +18,15 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, relative } from "node:path";
 import { buildRuby } from "./build-ruby.mjs";
 import { dockerBuild } from "./docker-cache.mjs";
+import { loadVersions, root, rubyCommand } from "./rubies.mjs";
 
 // Python >= 3.14 ships zstd in the standard library, which the tools use.
 const PYTHON_IMAGE =
   "python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const name = process.argv[2];
 if (!name || !/^[a-z0-9][a-z0-9._-]*$/.test(name)) {
   console.error("usage: build-image.mjs <name>   (a directory under images/)");
@@ -69,16 +68,16 @@ const rubies = join(root, "build", "rubies");
 await rm(rubies, { recursive: true, force: true });
 await mkdir(join(rubies, "opt", "ruby"), { recursive: true });
 await mkdir(join(rubies, "usr", "local", "bin"), { recursive: true });
-const versions = Object.keys(JSON.parse(await readFile(join(root, "rubies", "versions.json"), "utf8")));
-for (const version of versions) {
-  const rubyTag = buildRuby(version);
-  const rubyContainer = `strata-ruby-${version}-export`;
+for (const entry of loadVersions()) {
+  const { version } = entry;
+  const rubyTag = buildRuby(entry);
+  const rubyContainer = `strata-${rubyCommand(version)}-export`;
   run("docker", ["rm", "--force", rubyContainer], { allowFail: true });
   run("docker", ["create", "--platform", "linux/386", "--name", rubyContainer, rubyTag]);
   try {
     run("docker", ["cp", `${rubyContainer}:/opt/ruby/${version}`, join(rubies, "opt", "ruby", version)]);
     // docker cp copies the symlink itself, not its target.
-    run("docker", ["cp", `${rubyContainer}:/usr/local/bin/ruby-${version}`, join(rubies, "usr", "local", "bin")]);
+    run("docker", ["cp", `${rubyContainer}:/usr/local/bin/${rubyCommand(version)}`, join(rubies, "usr", "local", "bin")]);
   } finally {
     run("docker", ["rm", "--force", rubyContainer], { allowFail: true });
   }

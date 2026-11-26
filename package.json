@@ -11,13 +11,13 @@
     "build": "tsc --noEmit && vite build",
     "build:image": "node scripts/build-image.mjs debian",
     "build:state": "node scripts/build-state.mjs debian",
-    "build:ruby": "node scripts/build-ruby.mjs 0.95",
+    "build:ruby": "node scripts/build-ruby.mjs",
     "build:all": "pnpm install --frozen-lockfile && pnpm fetch:v86 && pnpm build:image && pnpm build",
     "fetch:v86": "node scripts/fetch-v86-assets.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:ruby": "node scripts/test-ruby.mjs 0.95",
+    "test:ruby": "node scripts/test-ruby.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

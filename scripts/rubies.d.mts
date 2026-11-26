@@ -1,0 +1,37 @@
+// Types for rubies.mjs, so the TypeScript tests can import it.
+
+export interface SampleCheck {
+  /** A file in the release's sample/ directory, run from that directory. */
+  script: string;
+  args?: string[];
+  /** The exact stdout and stderr expected. */
+  output: string;
+}
+
+export interface RubyChecks {
+  /** Run with `ruby-<v> -e`; `output` is the exact output expected. */
+  oneLiner: { code: string; output: string };
+  /** Lines typed on stdin, ended with Ctrl-D; `output` is the first line printed. */
+  stdin: { script: string[]; output: string };
+  /** Code for `-e` that never finishes, for the Ctrl-C test. */
+  busyLoop: string;
+  /** Bundled sample scripts for test:ruby. */
+  samples: SampleCheck[];
+}
+
+export interface RubyVersion {
+  version: string;
+  url: string;
+  sha256: string;
+  /** sample/test.rb cases that fail because of bugs in the release itself. */
+  knownTestFailures: string[];
+  checks: RubyChecks;
+}
+
+export const root: string;
+export const versionsFile: string;
+export function parseVersions(data: unknown): RubyVersion[];
+export function loadVersions(file?: string): RubyVersion[];
+export function selectVersions(entries: RubyVersion[], version?: string): RubyVersion[];
+export function rubyCommand(version: string): string;
+export function shellQuote(s: string): string;

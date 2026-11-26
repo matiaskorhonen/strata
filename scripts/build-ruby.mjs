@@ -7,33 +7,22 @@
 //
 // The tarball URL and SHA-256 come from rubies/versions.json. The image has
 // Ruby in /opt/ruby/<version>/ and a ruby-<version> symlink on the PATH.
+//
+// With no argument, builds every version in rubies/versions.json.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dockerBuild } from "./docker-cache.mjs";
-
-export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-export function loadVersion(version) {
-  const versions = JSON.parse(readFileSync(join(root, "rubies", "versions.json"), "utf8"));
-  const entry = versions[version];
-  if (!entry) {
-    throw new Error(
-      `Unknown Ruby version ${JSON.stringify(version)}; known: ${Object.keys(versions).join(", ")}`,
-    );
-  }
-  return entry;
-}
+import { loadVersions, root, rubyCommand, selectVersions } from "./rubies.mjs";
 
 export function imageTag(version) {
   return `strata/ruby-${version}`;
 }
 
-export function buildRuby(version) {
-  const { url, sha256 } = loadVersion(version);
+/** Builds one entry from loadVersions() and returns its image tag. */
+export function buildRuby({ version, url, sha256 }) {
   const args = [
-    ...dockerBuild(`ruby-${version}`),
+    ...dockerBuild(rubyCommand(version)),
     "--platform", "linux/386",
     "--file", join(root, "rubies", "Dockerfile"),
     "--build-context", `patches=${join(root, "patches")}`,
@@ -52,10 +41,9 @@ export function buildRuby(version) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const version = process.argv[2];
-  if (!version) {
-    console.error("usage: build-ruby.mjs <version>   (a key in rubies/versions.json)");
+  if (process.argv.length > 3) {
+    console.error("usage: build-ruby.mjs [version]   (a key in rubies/versions.json; default: all)");
     process.exit(2);
   }
-  buildRuby(version);
+  for (const entry of selectVersions(loadVersions(), process.argv[2])) buildRuby(entry);
 }

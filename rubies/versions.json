@@ -2,6 +2,23 @@
   "0.95": {
     "url": "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-0.95.tar.gz",
     "sha256": "8e549bfeaa8c93431115d5f818251ff12fab4b4b0bf64c71f77ceb67ce506f68",
-    "knownTestFailures": ["array 2"]
+    "knownTestFailures": ["array 2"],
+    "checks": {
+      "oneLiner": { "code": "print \"hello\\n\"", "output": "hello\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  if n == 0 then 1 else n * fact(n - 1) end",
+          "end",
+          "print fact(10), \"\\n\""
+        ],
+        "output": "3628800"
+      },
+      "busyLoop": "while TRUE; end",
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "sieve.rb", "args": ["30"], "output": "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" }
+      ]
+    }
   }
 }
