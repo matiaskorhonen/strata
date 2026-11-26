@@ -44,7 +44,7 @@ which runs, in order:
 | `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
 | `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
-| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
+| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's clock service is listening (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks and runs the Vite production build into `dist/`. |
 
 Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a
@@ -70,7 +70,47 @@ half a minute). In the browser console, `strata.emulator` and `strata.term` are
 the v86 and ghostty-web instances, and `strata.bootMode` is `"state"` or
 `"cold"`.
 
-The guest's clock starts at the time the state was saved.
+Above the first prompt, the page prints a short welcome: every Ruby in
+`rubies/versions.json` with its release date, a one-liner to try with the
+newest (its `checks.oneLiner`), and a note that the clock is in UTC. The page
+writes it to the terminal itself, then sends readline `M-1 C-l`, which redraws
+the prompt on the next line without clearing the screen. After a restore it
+does this as soon as the state is loaded; on a cold boot, when the first prompt
+arrives.
+
+### The guest's clock
+
+The guest runs in UTC, with its clock set from the browser's:
+
+- On a cold boot, the kernel reads it from v86's RTC, which starts at the
+  host's time.
+- After a restore, the RTC and the kernel's clock both hold the time the state
+  was saved at, and the kernel only reads the RTC at boot. So the machine has a
+  second serial port (`uart1` in `v86MachineOptions`, `/dev/ttyS1` in the
+  guest), and the page writes `Date.now()` to it, as Unix seconds on one line,
+  as soon as the state is loaded. A systemd service in the guest,
+  `strata-clock` (`images/debian/clock/`), reads lines from `/dev/ttyS1` with
+  echo off and runs `date -s` with each. Nothing is typed into the shell.
+
+The service has to be waiting on the port when the state is saved, so
+`build-state.mjs` checks it before saving: it sends 2000-01-01, waits for
+`date` to say 2000, then sends the current time.
+
+### Typing straight after Enter
+
+While bash's readline is editing a line it turns off the tty's echo, and it
+turns it back on when the line is accepted. Keystrokes that arrive in between
+reach the next program but are never shown, and a Ctrl-D among them is passed
+through as a byte instead of ending input. Measured in Chromium on an Apple
+Silicon Mac, from the saved state, by sending a keystroke on every event-loop
+turn after Enter: echo is back 2.5 to 4 ms after Enter, the same for `cat` as
+for the first `ruby-0.95` (whose 9p fetches come later, after bash forks). Only
+a keystroke sent in the same task as the Enter is lost. That's far quicker
+than anyone types, so the page doesn't work around it. Automated typing is a
+different matter: Playwright sends a whole line and a Ctrl-D in about 10 ms,
+before the guest has even echoed the command, so the e2e tests wait for
+readline to accept the line before typing more (see `countAcceptedLines` in
+`tests/e2e/terminal.ts`).
 
 ## Tests
 
@@ -91,12 +131,15 @@ pnpm test:e2e
 runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
 They need the guest image built first. They load the page, check that it
 reaches the shell prompt from the saved state without printing any kernel boot
-messages, check that `uname -m` prints `i686`, and exercise line editing and
-Ctrl-C. The Ruby tests run each version in `rubies/versions.json` with `-e`,
-with a script typed on stdin and ended with Ctrl-D, and interrupt a busy loop
-with Ctrl-C, using the code and expected output from its `checks`. The
-fallback tests serve a `state.json` with the wrong index hash, a missing state
-file and a corrupted one, and check that the page cold boots each time.
+messages, that the welcome names every version in `rubies/versions.json`, that
+the guest's `date +%s` is within 5 seconds of the browser's clock, and that
+`uname -m` prints `i686`, and exercise line editing and Ctrl-C. The Ruby tests
+run each version in `rubies/versions.json` with `-e`, with a script typed on
+stdin and ended with Ctrl-D, and interrupt a busy loop with Ctrl-C, using the
+code and expected output from its `checks`. The fallback tests serve a
+`state.json` with the wrong index hash, a missing state file and a corrupted
+one, and check that the page cold boots each time, with the welcome and the
+right time.
 
 ## Continuous integration
 
@@ -179,6 +222,7 @@ Everything about a version is in its `rubies/versions.json` entry, which
 
    | Field | |
    | --- | --- |
+   | `released` | The release date, `YYYY-MM-DD`, shown in the page's welcome. |
    | `url`, `sha256` | The release tarball and its SHA-256. |
    | `knownTestFailures` | Optional: `sample/test.rb` cases that fail because of bugs in the release itself. |
    | `checks.oneLiner` | `code` run with `-e` and its exact `output`, for `test:ruby` and the e2e tests. |
@@ -220,16 +264,18 @@ the test fails if anything else fails, or if that case starts passing.
 
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
+images/debian/clock/       Guest service that sets the clock from the second serial port
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
 patches/ruby-<version>/    Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
 .github/workflows/ci.yml   CI: unit tests, image build and e2e tests
-src/guest.ts               Guest definitions and v86 options shared with the state build
+src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
+src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.mjs
 src/state.ts               Saved-state manifest check
 src/boot.ts                Chooses between restoring the saved state and a cold boot
 src/serial-batcher.ts      Batches serial output into one terminal write per frame
-src/main.ts                Wires v86's first serial port to ghostty-web
+src/main.ts                Wires v86's first serial port to ghostty-web, sends the clock, prints the welcome
 v86.lock.json              Pinned v86 commit and checksums of fetched files
 ```
 

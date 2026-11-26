@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import versions from "../../rubies/versions.json";
+import { welcomeText } from "../../src/rubies";
+import { stripEscapes } from "../../src/guest";
+
+const ruby = (version: string, released: string, code = 'print "hi\\n"') => ({
+  version,
+  released,
+  checks: { oneLiner: { code } },
+});
+
+const plain = (text: string) => stripEscapes(text).split("\r\n");
+
+describe("welcomeText", () => {
+  it("lists every Ruby oldest first, and suggests a one-liner with the newest", () => {
+    const lines = plain(
+      welcomeText([ruby("1.0", "1996-12-25", "p 1"), ruby("0.95", "1995-12-21"), ruby("0.99.4", "1996-07-05")]),
+    );
+    expect(lines.filter((l) => l.startsWith("  "))).toEqual([
+      "  ruby-0.95    released 1995-12-21",
+      "  ruby-0.99.4  released 1996-07-05",
+      "  ruby-1.0     released 1996-12-25",
+    ]);
+    expect(lines).toContain("Try: ruby-1.0 -e 'p 1'");
+  });
+
+  it("says the clock is UTC, and stays short", () => {
+    const lines = plain(welcomeText([ruby("0.95", "1995-12-21")]));
+    expect(lines.join("\n")).toContain("UTC");
+    expect(lines.length).toBeLessThanOrEqual(8);
+  });
+
+  it("ends each line with CRLF, ready for the terminal", () => {
+    const text = welcomeText([ruby("0.95", "1995-12-21")]);
+    expect(text.endsWith("\r\n")).toBe(true);
+    expect(text.replaceAll("\r\n", "")).not.toMatch(/[\r\n]/);
+  });
+
+  it("names every version in rubies/versions.json", () => {
+    const text = stripEscapes(
+      welcomeText(Object.entries(versions).map(([version, entry]) => ({ version, ...entry }))),
+    );
+    for (const [version, { released }] of Object.entries(versions)) {
+      expect(text).toContain(`ruby-${version}  `);
+      expect(text).toContain(released);
+    }
+  });
+});

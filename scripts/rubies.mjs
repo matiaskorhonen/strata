@@ -6,6 +6,10 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { rubyCommand, shellQuote } from "../src/rubies.ts";
+
+// Shared with the page, which shows the list of versions.
+export { rubyCommand, shellQuote };
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const versionsFile = join(root, "rubies", "versions.json");
@@ -22,6 +26,11 @@ export function parseVersions(data) {
   const at = (path, message) => problems.push(`${path}: ${message}`);
   const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
   const isString = (v) => typeof v === "string" && v.length > 0;
+  // A real calendar date, so 1995-02-30 is rejected as well as 1995-13-01.
+  const isDate = (v) =>
+    typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+    !Number.isNaN(Date.parse(v)) &&
+    new Date(v).toISOString().slice(0, 10) === v;
   const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
 
   function string(obj, key, path) {
@@ -46,6 +55,9 @@ export function parseVersions(data) {
     }
 
     string(entry, "url", path);
+    if (!isDate(entry.released)) {
+      at(`${path}.released`, "expected a release date, YYYY-MM-DD");
+    }
     if (!/^[0-9a-f]{64}$/.test(entry.sha256 ?? "")) {
       at(`${path}.sha256`, "expected 64 lowercase hex digits");
     }
@@ -112,12 +124,3 @@ export function selectVersions(entries, version) {
   return [entry];
 }
 
-/** The command a version is installed as, in its image and in the guest. */
-export function rubyCommand(version) {
-  return `ruby-${version}`;
-}
-
-/** Quotes a string as one word for a POSIX shell. */
-export function shellQuote(s) {
-  return `'${s.replaceAll("'", `'\\''`)}'`;
-}

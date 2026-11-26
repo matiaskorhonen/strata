@@ -1,5 +1,13 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { bootMode, expectUname, kernelMessages, screenLines, waitForPromptLine } from "./terminal";
+import {
+  bootMode,
+  expectGuestClock,
+  expectUname,
+  expectWelcome,
+  kernelMessages,
+  screenLines,
+  waitForPromptLine,
+} from "./terminal";
 
 interface Case {
   name: string;
@@ -66,7 +74,10 @@ for (const c of cases) {
     expect(stateRequests.length > 0).toBe(c.fetchesState);
     expect(kernelMessages(await screenLines(page))).not.toEqual([]);
 
+    await expectWelcome(page);
+
     await page.locator("#terminal").click();
     await expectUname(page);
+    await expectGuestClock(page);
   });
 }

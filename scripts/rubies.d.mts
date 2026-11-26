@@ -21,6 +21,8 @@ export interface RubyChecks {
 
 export interface RubyVersion {
   version: string;
+  /** Release date, YYYY-MM-DD, shown in the page's welcome. */
+  released: string;
   url: string;
   sha256: string;
   /** sample/test.rb cases that fail because of bugs in the release itself. */

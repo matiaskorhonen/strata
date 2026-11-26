@@ -1,0 +1,43 @@
+// Helpers for the historic Rubies in rubies/versions.json that the page needs
+// as well as the build scripts. No imports, so scripts/rubies.mjs (under
+// Node) and the page can both use it.
+
+/** The command a version is installed as, in its image and in the guest. */
+export function rubyCommand(version: string): string {
+  return `ruby-${version}`;
+}
+
+/** Quotes a string as one word for a POSIX shell. */
+export function shellQuote(s: string): string {
+  return `'${s.replaceAll("'", `'\\''`)}'`;
+}
+
+/** What the welcome needs to know about one version. */
+export interface WelcomeRuby {
+  version: string;
+  /** Release date, YYYY-MM-DD. */
+  released: string;
+  checks: { oneLiner: { code: string } };
+}
+
+const BOLD = (s: string) => `\x1b[1m${s}\x1b[22m`;
+const DIM = (s: string) => `\x1b[2m${s}\x1b[22m`;
+
+/**
+ * The few lines the page prints above the first prompt: every Ruby with its
+ * release date, oldest first, and a one-liner to try with the newest. Lines
+ * end in CRLF, ready for the terminal.
+ */
+export function welcomeText(rubies: WelcomeRuby[]): string {
+  const sorted = [...rubies].sort((a, b) => a.released.localeCompare(b.released));
+  const width = Math.max(...sorted.map((r) => rubyCommand(r.version).length));
+  const newest = sorted.at(-1)!;
+  const lines = [
+    "Historic Rubies, built for 32-bit x86 and running in your browser:",
+    ...sorted.map((r) => `  ${BOLD(rubyCommand(r.version).padEnd(width))}  ${DIM(`released ${r.released}`)}`),
+    `Try: ${BOLD(`${rubyCommand(newest.version)} -e ${shellQuote(newest.checks.oneLiner.code)}`)}`,
+    DIM("The clock is set from your browser's, in UTC."),
+    "",
+  ];
+  return lines.join("\r\n") + "\r\n";
+}
