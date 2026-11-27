@@ -33,8 +33,30 @@
       </section>
 
       <nav>
-        <p class="prompt"><span class="red">root@strata</span>:<span class="blue">~</span># <a href="./vm/" class="boot">boot the vm</a><span class="cursor" aria-hidden="true"></span></p>
+        <p class="prompt"><span class="red">root@strata</span>:<span class="blue">~</span># <a href="./vm/" class="boot" aria-keyshortcuts="Enter">boot the vm</a><span class="cursor" aria-hidden="true"></span></p>
       </nav>
     </main>
+    <script type="module">
+      // The prompt reads as a command waiting to run, so Enter runs it. Only
+      // when nothing has focus: Enter on a focused link (or a screen reader's
+      // own cursor) keeps its usual meaning.
+      const boot = document.querySelector("a.boot");
+      document.addEventListener("keydown", (event) => {
+        if (
+          event.key !== "Enter" ||
+          event.repeat ||
+          event.isComposing ||
+          event.defaultPrevented ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          document.activeElement !== document.body
+        )
+          return;
+        event.preventDefault();
+        boot.click();
+      });
+    </script>
   </body>
 </html>
