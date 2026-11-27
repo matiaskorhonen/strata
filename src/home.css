@@ -139,3 +139,7 @@ a {
     animation: none;
   }
 }
+
+.output {
+  color: var(--foreground2);
+}
