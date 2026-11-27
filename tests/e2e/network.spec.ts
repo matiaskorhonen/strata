@@ -11,6 +11,7 @@ import {
   expectGuestZone,
   expectUname,
   expectWelcome,
+  firstLineOf,
   kernelMessages,
   screenLines,
   waitForPromptLine,
@@ -107,16 +108,11 @@ test.describe("after a cold boot", () => {
     expect(kernelMessages(await screenLines(page))).not.toEqual([]);
     await expectWelcome(page);
 
-    // The kernel is still printing to the console around when the first
-    // prompt appears (cfg80211, half a minute in), and a message on the prompt
-    // line throws off the checks that look for a command after the prompt. So
-    // turn console messages off first and wait for a clean prompt.
     await page.locator("#terminal").click();
-    await page.keyboard.type("dmesg -n 1");
-    await page.keyboard.press("Enter");
-    await expect.poll(() => screenText(page)).toMatch(/dmesg -n 1$/m);
-    await waitForPromptLine(page);
     await expectUname(page);
+    // strata-quiet-console has kept the kernel's messages, from drivers udev
+    // is still loading, off the shell's console.
+    expect(await firstLineOf(page, "cut -f1 /proc/sys/kernel/printk")).toBe("1");
     await expectGuestClock(page);
     await expectGuestZone(page);
 

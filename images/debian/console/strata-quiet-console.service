@@ -1,0 +1,15 @@
+# The serial console (console=ttyS0) is also the shell's terminal. udev is
+# still loading drivers when root is logged in on a cold boot, and the kernel
+# prints what they log there, over the prompt and whatever is being typed.
+# Keep the boot log on screen up to the login, then send only panics there;
+# `dmesg` still has everything.
+[Unit]
+Description=Keep kernel messages off the shell's serial console
+Before=serial-getty@ttyS0.service getty.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/dmesg --console-level emerg
+
+[Install]
+WantedBy=getty.target
