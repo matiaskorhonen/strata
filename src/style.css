@@ -9,7 +9,11 @@ body {
 }
 #terminal {
   position: fixed;
-  inset: 8px;
+  /* The home page's text column (home.css): 80ch less 2ch of padding a
+     side, centred, and 2ch from the edges when the window is narrower. The
+     font is the terminal's, so ch here is the home page's ch. */
+  font: 14px "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  inset: 8px max(2ch, (100% - 76ch) / 2);
   /* ghostty-web makes this element contenteditable to receive input, and
      Safari then draws its own caret the full height of the canvas inside.
      The terminal draws its own cursor, so hide the native one. */
