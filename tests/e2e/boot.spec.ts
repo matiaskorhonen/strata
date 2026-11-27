@@ -21,7 +21,7 @@ test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
   page.on("pageerror", (err) => console.error("page error:", err));
   const start = Date.now();
-  await page.goto("/");
+  await page.goto("/vm/");
   // With the saved state there's no boot to wait for, just the download.
   await waitForPromptLine(page, 60_000);
   promptAfterMs = Date.now() - start;

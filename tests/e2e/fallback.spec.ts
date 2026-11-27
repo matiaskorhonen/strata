@@ -74,7 +74,7 @@ for (const c of cases) {
       if (msg.type() === "warning") warnings.push(msg.text());
     });
 
-    await page.goto("/");
+    await page.goto("/vm/");
     await waitForPromptLine(page, 7 * 60_000);
 
     expect(await bootMode(page)).toBe("cold");

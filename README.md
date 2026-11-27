@@ -64,8 +64,17 @@ After `pnpm fetch:v86` and `pnpm build:image` (or `pnpm build:all`):
 pnpm dev
 ```
 
-Open the printed URL; the page restores the saved state and shows a root shell
-within a few seconds (a cold boot, when there is no usable state, takes about
+The site has two pages. The home page (`index.html`, styled with
+[WebTUI](https://webtui.ironclad.sh/) in `src/home.css` to match the terminal's
+colours and font) describes the project and links to the VM. Its ASCII-art
+header is rendered with figlet at build time: `<pre data-figlet="Text">` in the
+HTML is filled in by a Vite plugin in `vite.config.ts`, which also fills the
+list of Rubies from `rubies/versions.json`. The VM is at `vm/` (`vm/index.html`
+and `src/main.ts`); its assets (`bios/`, `images/`) stay at the site root, and
+`src/main.ts` finds the root from its own module URL.
+
+Open the printed URL and follow the link to `vm/`; the page restores the saved
+state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about
 half a minute). In the browser console, `strata.emulator` and `strata.term` are
 the v86 and ghostty-web instances, and `strata.bootMode` is `"state"` or
 `"cold"`.

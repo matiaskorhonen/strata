@@ -1,0 +1,139 @@
+@layer base, utils, components;
+
+@import "@fontsource/monaspace-neon/400.css";
+@import "@fontsource/monaspace-neon/700.css";
+@import "@webtui/css/base.css";
+@import "@webtui/css/utils/box.css";
+@import "@webtui/css/components/typography.css";
+
+/* The VM's terminal, so the two pages look like one screen: its background,
+   foreground, font and size come from the Terminal options in main.ts, and
+   the accents from ghostty-web's default palette, as the guest's bold red and
+   blue prompt (images/debian/root.bashrc) renders in it. */
+@layer base {
+  :root {
+    color-scheme: dark;
+    --background0: #101216;
+    --background1: #1c1f25;
+    --background2: #2a2e36;
+    --background3: #3b404a;
+    --foreground0: #d8dee9;
+    --foreground1: #b7bdc8;
+    --foreground2: #8a909b;
+    --box-border-color: var(--background3);
+    --font-family: "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --font-size: 14px;
+    --line-height: 1.3;
+
+    --blue: #2472c8;
+    --bright-blue: #3b8eea;
+    --red: #cd3131;
+  }
+}
+
+body {
+  min-height: 100dvh;
+  /* WebTUI breaks anywhere, which splits words mid-way in prose. */
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+main {
+  max-width: 80ch;
+  margin: 0 auto;
+  padding: 2lh 2ch;
+  display: flex;
+  flex-direction: column;
+  gap: 1lh;
+  /* The art below scales to this width. */
+  container-type: inline-size;
+}
+
+.ascii {
+  /* Fit the widest line (--ascii-cols, set at build time) to the column, but
+     never larger than the terminal's own text. 0.6em is Monaspace's advance. */
+  font-size: min(var(--font-size), calc(100cqi / (var(--ascii-cols, 70) * 0.6)));
+  line-height: 1;
+  white-space: pre;
+  overflow: hidden;
+  color: var(--red);
+}
+
+.tagline {
+  margin-top: 1lh;
+  color: var(--foreground0);
+}
+
+section[box-] {
+  padding-inline: 2ch;
+}
+
+section h2 {
+  /* With shear-="top" the heading's row is the box's top edge, so it reads as
+     a titled pane; the background masks the border behind the text. */
+  width: fit-content;
+  padding: 0 1ch;
+  margin-left: -1ch;
+  background: var(--background0);
+  color: var(--foreground0);
+}
+
+ul code {
+  background: none;
+  padding: 0;
+  color: var(--foreground0);
+  font-weight: var(--font-weight-bold);
+}
+
+.dim {
+  color: var(--foreground2);
+  white-space: nowrap;
+}
+
+a {
+  color: var(--bright-blue);
+}
+
+.red {
+  color: var(--red);
+  font-weight: var(--font-weight-bold);
+}
+.blue {
+  color: var(--blue);
+  font-weight: var(--font-weight-bold);
+}
+
+.prompt {
+  color: var(--foreground0);
+}
+.prompt a.boot {
+  color: var(--foreground0);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.prompt a.boot:hover,
+.prompt a.boot:focus-visible {
+  background: var(--foreground0);
+  color: var(--background0);
+  text-decoration: none;
+}
+
+.cursor {
+  display: inline-block;
+  width: 1ch;
+  height: 1lh;
+  vertical-align: top;
+  margin-left: 1ch;
+  background: var(--foreground0);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
+  }
+}

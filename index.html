@@ -3,10 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Historic Rubies on a 32-bit x86 Debian guest, running in your browser." />
     <title>Strata</title>
+    <link rel="stylesheet" href="/src/home.css" />
   </head>
   <body>
-    <div id="terminal"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <main>
+      <header>
+        <pre class="ascii" data-figlet="Strata"></pre>
+        <p class="tagline">Historic Rubies, built for 32-bit x86 and running in your browser.</p>
+      </header>
+
+      <section box-="round" shear-="top" aria-labelledby="about">
+        <h2 id="about">about</h2>
+        <p>
+          Strata boots a Debian guest in <a href="https://github.com/copy/v86">v86</a>, an x86 emulator
+          compiled to WebAssembly, and puts its serial console in a
+          <a href="https://github.com/coder/ghostty-web">ghostty-web</a> terminal. You're logged in as
+          <strong>root</strong>. There is no server: the page restores a snapshot saved at the shell
+          prompt and fetches the guest's files only as it reads them.
+        </p>
+      </section>
+
+      <section box-="round" shear-="top" aria-labelledby="rubies">
+        <h2 id="rubies">rubies</h2>
+        <ul marker-="open tree">
+          <!-- rubies -->
+        </ul>
+      </section>
+
+      <nav>
+        <p class="prompt"><span class="red">root@strata</span>:<span class="blue">~</span># <a href="./vm/" class="boot">boot the vm</a><span class="cursor" aria-hidden="true"></span></p>
+      </nav>
+    </main>
   </body>
 </html>
