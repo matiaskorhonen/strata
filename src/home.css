@@ -41,7 +41,8 @@ body {
 }
 
 main {
-  max-width: 80ch;
+  /* An 80-column text column, plus the 2ch of padding a side. */
+  max-width: calc(80ch + 2 * 2ch);
   margin: 0 auto;
   padding: 2lh 2ch;
   display: flex;
