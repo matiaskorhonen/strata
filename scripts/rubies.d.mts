@@ -15,6 +15,11 @@ export interface RubyChecks {
   stdin: { script: string[]; output: string };
   /** Code for `-e` that never finishes, for the Ctrl-C test. */
   busyLoop: string;
+  /**
+   * The exit status after Ctrl-C: 130 (killed by SIGINT) when omitted. Ruby 1.0
+   * raises Interrupt instead, and exits with 1.
+   */
+  interruptStatus?: number;
   /** Bundled sample scripts for test:ruby. */
   samples: SampleCheck[];
 }

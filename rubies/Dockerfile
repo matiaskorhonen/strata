@@ -41,9 +41,12 @@ RUN set -e; for p in $(ls /usr/src/patches/ruby-${RUBY_VERSION}/*.patch 2>/dev/n
         patch -p1 --forward --no-backup-if-mismatch < "$p"; \
     done
 
-# make install doesn't create its target directories.
+# make install doesn't create its target directories. --host because these
+# releases' config.guess reads `uname -m`, which is i686 under emulation but
+# x86_64 on an x86_64 host, which it doesn't recognise; 1.0 names the
+# directory its extensions install to after the host.
 RUN prefix=/opt/ruby/${RUBY_VERSION} && \
-    CC="${RUBY_CC}" ./configure --prefix="$prefix" && \
+    CC="${RUBY_CC}" ./configure --prefix="$prefix" --host=i686-pc-linux && \
     make && \
     mkdir -p "$prefix/bin" "$prefix/lib/ruby" "$prefix/man/man1" && \
     make install && \

@@ -64,16 +64,18 @@ function testRuby(entry) {
   // test.rb runs "./ruby" and writes scratch files in the current directory, as
   // it expects to be run from the source tree by "make test".
   const suite = `cd "$(mktemp -d)" && ln -s "$(command -v ${ruby})" ruby && ./ruby ${samples}/test.rb`;
+  // Releases word the results differently: 0.95 prints "not ok <case>" and
+  // "end of test"; 1.0 adds " -- <caller>" and "(test: <count>)" to those.
   check("sample/test.rb", ["sh", "-c", suite], (out) => {
-    const failures = [...out.matchAll(/^not ok (.+)$/gm)].map((m) => m[1]);
+    const failures = [...out.matchAll(/^not ok (.+?)(?: -- .*)?$/gm)].map((m) => m[1]);
     const unexpected = failures.filter((f) => !knownTestFailures.includes(f));
     const fixed = knownTestFailures.filter((f) => !failures.includes(f));
     if (unexpected.length) return `unexpected failures: ${unexpected.join(", ")}`;
     if (fixed.length) return `expected failures passed (update knownTestFailures): ${fixed.join(", ")}`;
     // test.rb only prints this when nothing failed, so it's absent with known failures.
-    if (!knownTestFailures.length && !/^end of test$/m.test(out)) return "no 'end of test' line";
-    // An uncaught exception stops the suite with "test.rb:<line>: <message>".
-    const error = out.match(/^test\.rb:\d+:.*$/m);
+    if (!knownTestFailures.length && !/^end of test\b/m.test(out)) return "no 'end of test' line";
+    // An uncaught exception stops the suite with "<path>/test.rb:<line>: <message>".
+    const error = out.match(/^\S*test\.rb:\d+:.*$/m);
     if (error) return `suite aborted: ${error[0]}`;
     return null;
   });

@@ -21,5 +21,29 @@
         { "script": "sieve.rb", "args": ["30"], "output": "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" }
       ]
     }
+  },
+  "1.0-961225": {
+    "released": "1996-12-25",
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-1.0-961225.tar.gz",
+    "sha256": "8d8f0775744c1da45601f53a3c3c296b374a7cb41c15ee1dde92110a64ec01d9",
+    "checks": {
+      "oneLiner": { "code": "print \"Hello from Ruby \", VERSION, \"\\n\"", "output": "Hello from Ruby 1.0-961225\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  if n == 0 then 1 else n * fact(n - 1) end",
+          "end",
+          "print fact(30), \"\\n\""
+        ],
+        "output": "265252859812191058636308480000000"
+      },
+      "busyLoop": "loop do x = 1 end",
+      "interruptStatus": 1,
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "sieve.rb", "args": ["30"], "output": "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },
+        { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
+      ]
+    }
   }
 }

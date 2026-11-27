@@ -44,6 +44,8 @@ describe("parseVersions", () => {
     ["checks.oneLiner.output", "", '"9.9".checks.oneLiner.output: expected a non-empty string'],
     ["checks.stdin.script", [], '"9.9".checks.stdin.script: expected a non-empty array'],
     ["checks.busyLoop", undefined, '"9.9".checks.busyLoop: expected a non-empty string'],
+    ["checks.interruptStatus", "1", '"9.9".checks.interruptStatus: expected an exit status, 0 to 255'],
+    ["checks.interruptStatus", 256, '"9.9".checks.interruptStatus: expected an exit status, 0 to 255'],
     ["checks.samples", undefined, '"9.9".checks.samples: expected an array'],
     ["checks.samples", [{ script: "fib.rb", args: [30] }], '"9.9".checks.samples[0].args: expected an array of strings'],
   ])("rejects a bad %s", (path, value, message) => {

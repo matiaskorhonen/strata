@@ -1,0 +1,17 @@
+Under GCC, glob.c declared alloca() as an external function instead of
+including <alloca.h>; glibc has no such function, so use the header.
+From all-ruby's glob-alloca.diff.
+
+diff --git a/glob.c b/glob.c
+index 7599c1c..fe9cf3d 100644
+--- a/glob.c
++++ b/glob.c
+@@ -73,7 +73,7 @@
+ #ifdef _AIX
+ #pragma alloca
+ #else
+-#if defined(HAVE_ALLOCA_H) && !defined(__GNUC__)
++#if defined(HAVE_ALLOCA_H)
+ #include <alloca.h>
+ #else
+ char *alloca ();
