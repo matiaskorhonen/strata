@@ -2,8 +2,8 @@ import { fileURLToPath } from "node:url";
 import figlet, { type FontName } from "figlet";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
-import versions from "./rubies/versions.json";
-import { rubyCommand } from "./src/rubies";
+import versions from "./rubies/versions.json" with { type: "json" };
+import { rubyCommand } from "./src/rubies.ts";
 
 const page = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
