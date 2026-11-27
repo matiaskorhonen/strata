@@ -25,10 +25,11 @@ const DIM = (s: string) => `\x1b[2m${s}\x1b[22m`;
 
 /**
  * The few lines the page prints above the first prompt: every Ruby with its
- * release date, oldest first, and a one-liner to try with the newest. Lines
+ * release date, oldest first, and a one-liner to try with the newest, and
+ * with `network`, a note on what the network can do. Lines
  * end in CRLF, ready for the terminal.
  */
-export function welcomeText(rubies: WelcomeRuby[]): string {
+export function welcomeText(rubies: WelcomeRuby[], { network = false }: { network?: boolean } = {}): string {
   const sorted = [...rubies].sort((a, b) => a.released.localeCompare(b.released));
   const width = Math.max(...sorted.map((r) => rubyCommand(r.version).length));
   const newest = sorted.at(-1)!;
@@ -37,6 +38,7 @@ export function welcomeText(rubies: WelcomeRuby[]): string {
     ...sorted.map((r) => `  ${BOLD(rubyCommand(r.version).padEnd(width))}  ${DIM(`released ${r.released}`)}`),
     `Try: ${BOLD(`${rubyCommand(newest.version)} -e ${shellQuote(newest.checks.oneLiner.code)}`)}`,
     DIM("The clock and time zone are set from your browser's."),
+    ...(network ? [DIM("The network does plain HTTP only, through this site's proxy.")] : []),
     "",
   ];
   return lines.join("\r\n") + "\r\n";

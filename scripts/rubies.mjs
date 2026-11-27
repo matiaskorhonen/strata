@@ -86,6 +86,9 @@ export function parseVersions(data) {
       if (status !== undefined && !(Number.isInteger(status) && status >= 0 && status <= 255)) {
         at(`${path}.checks.interruptStatus`, "expected an exit status, 0 to 255");
       }
+      if (checks.http !== undefined && !isString(checks.http)) {
+        at(`${path}.checks.http`, "expected a non-empty string");
+      }
       const samples = checks.samples;
       if (!Array.isArray(samples)) {
         at(`${path}.checks.samples`, "expected an array");

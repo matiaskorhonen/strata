@@ -1,16 +1,34 @@
-// Cloudflare Workers config: an assets-only Worker (no script) that serves
-// the Vite build in dist/. Cache headers are in public/_headers, which Vite
-// copies into dist/. See "Deployment" in the README.
+// Cloudflare Workers config: the Vite build in dist/ as static assets, plus a
+// small Worker (worker/index.ts) that runs only for /session and /proxy, the
+// guest's HTTP proxy. Cache headers are in public/_headers, which Vite copies
+// into dist/. See "Deployment" and "Networking" in the README.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "strata",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-23",
   // The account comes from CLOUDFLARE_ACCOUNT_ID, so it isn't pinned here.
   "assets": {
     "directory": "./dist",
     // There are no client-side routes: an unknown path is a plain 404.
-    "not_found_handling": "none"
+    "not_found_handling": "none",
+    // Everything else is served straight from the assets, without the Worker.
+    "run_worker_first": ["/proxy", "/session"]
   },
+  "vars": {
+    // The public site key of the "strata" Turnstile widget (managed mode,
+    // strata.matias.workers.dev). Networking stays off (GET /session answers
+    // 503) until the TURNSTILE_SECRET_KEY and SESSION_SECRET secrets are set
+    // too. Add any custom domain to the widget's hostnames as well.
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWNo4YUVKHj9zUP",
+    // Optional allowlist of upstream hostnames, separated by commas. Empty
+    // (the default) allows any public host.
+    "ALLOWED_HOSTS": ""
+  },
+  // Per session, per Cloudflare location (so approximate): GETs and HEADs
+  // count 1, other methods 5.
+  "ratelimits": [{ "name": "PROXY_RATE_LIMIT", "namespace_id": "2101", "simple": { "limit": 120, "period": 60 } }],
+  "observability": { "enabled": true },
   // Served on <name>.<subdomain>.workers.dev until a custom domain is chosen;
   // then add it here, e.g.
   // "routes": [{ "pattern": "strata.example.com", "custom_domain": true }],

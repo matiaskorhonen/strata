@@ -215,6 +215,14 @@ jobs:
           check "images/debian/flat/$flat" "immutable"
           curl -fsSI "${SITE_URL%/}/images/debian/state.bin.zst" | grep -qi '^etag:' ||
             { echo "::error::state.bin.zst has no ETag; repeat visits would download it again"; exit 1; }
+          # The Worker answers /session: 200 with the Turnstile site key, or
+          # 503 until networking's keys and secrets are set (see the README).
+          status=$(curl -s -o /dev/null -w '%{http_code}' "${SITE_URL%/}/session")
+          echo "/session: $status"
+          case $status in
+            200|503) ;;
+            *) echo "::error::/session answered $status; is the Worker deployed?"; exit 1 ;;
+          esac
       - run: pnpm exec playwright install --with-deps chromium
       - name: Boot the live site
         run: pnpm test:e2e tests/e2e/boot.spec.ts

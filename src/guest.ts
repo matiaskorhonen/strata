@@ -46,6 +46,12 @@ export function v86MachineOptions(guest: GuestConfig) {
     // The second serial port (ttyS1) carries the host's time to the guest's
     // strata-clock service; see clockLine().
     uart1: true,
+    // A virtio NIC, behind v86's fetch backend on the page (see
+    // networkOptions()); the state builder has the NIC but no backend. Keep
+    // the MAC the state was saved with: the guest doesn't notice a new one
+    // after a restore, and fetch-backend guests can't see each other anyway.
+    net_device: { type: "virtio" as const },
+    preserve_mac_from_state_image: true,
     disable_keyboard: true,
     disable_mouse: true,
     disable_speaker: true,
@@ -62,6 +68,84 @@ export const CLOCK_SERIAL = 1;
  */
 export function clockLine(ms: number): string {
   return `${(ms / 1000).toFixed(3)}\n`;
+}
+
+/**
+ * The page-only part of the v86 network options: the fetch backend, which
+ * turns the guest's HTTP requests into `fetch()`es through the site's proxy
+ * at `<root>proxy?url=<target>` (see worker/). v86 reads `cors_proxy` on
+ * every request, and the session is a cookie, so a renewed session takes
+ * effect without touching the emulator.
+ */
+export function networkOptions(root: string) {
+  return {
+    type: "virtio" as const,
+    relay_url: "fetch",
+    cors_proxy: new URL("proxy?url=", root).href,
+  };
+}
+
+/** The line that asks strata-clock to bring the network up; see parseNetReply(). */
+export const NET_UP_LINE = "net up\n";
+
+export type NetReply = { ok: true; address: string } | { ok: false };
+
+/**
+ * strata-clock's answer to `net up` (`net ok <address>` or `net failed`), or
+ * undefined if `line` isn't one.
+ */
+export function parseNetReply(line: string): NetReply | undefined {
+  const text = line.replace(/\r$/, "");
+  const ok = /^net ok (\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
+  if (ok) return { ok: true, address: ok[1] };
+  if (text === "net failed") return { ok: false };
+  return undefined;
+}
+
+export interface NetUpOptions {
+  /** Writes a line to the guest's clock port. */
+  send(line: string): void;
+  /** How long to wait for strata-clock's answer (it gives DHCP 30 s). */
+  timeoutMs?: number;
+  setTimeout?: (cb: () => void, ms: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
+}
+
+/**
+ * Asks strata-clock to bring the network up (`net up`), once the clock is
+ * set, and resolves to its answer, or undefined if none came in time.
+ */
+export function netUp({
+  send,
+  timeoutMs = 45_000,
+  setTimeout: set = (cb, ms) => globalThis.setTimeout(cb, ms),
+  clearTimeout: clear = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+}: NetUpOptions): { push(byte: number): void; done: Promise<NetReply | undefined> } {
+  let resolve!: (reply: NetReply | undefined) => void;
+  const done = new Promise<NetReply | undefined>((r) => (resolve = r));
+  let settled = false;
+  let line = "";
+  const finish = (reply: NetReply | undefined) => {
+    if (settled) return;
+    settled = true;
+    clear(timer);
+    resolve(reply);
+  };
+  const timer = set(() => finish(undefined), timeoutMs);
+  send(NET_UP_LINE);
+  return {
+    push(byte) {
+      if (settled) return;
+      if (byte !== 0x0a) {
+        line = (line + String.fromCharCode(byte)).slice(-64);
+        return;
+      }
+      const reply = parseNetReply(line);
+      line = "";
+      if (reply) finish(reply);
+    },
+    done,
+  };
 }
 
 /**

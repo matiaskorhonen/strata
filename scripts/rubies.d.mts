@@ -25,6 +25,13 @@ export interface RubyChecks {
    * raises Interrupt instead, and exits with 1.
    */
   interruptStatus?: number;
+  /**
+   * Code for `-e` that makes a plain HTTP GET with whatever this version has
+   * and prints the whole response, run as `ruby -e <code> <host> <path>`,
+   * for the networking test. Omitted for versions with nothing usable (0.95
+   * has no socket extension).
+   */
+  http?: string;
   /** Bundled sample scripts for test:ruby. */
   samples: SampleCheck[];
 }
