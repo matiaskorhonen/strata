@@ -1,0 +1,19 @@
+// Cloudflare Workers config: an assets-only Worker (no script) that serves
+// the Vite build in dist/. Cache headers are in public/_headers, which Vite
+// copies into dist/. See "Deployment" in the README.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "strata",
+  "compatibility_date": "2026-11-23",
+  // The account comes from CLOUDFLARE_ACCOUNT_ID, so it isn't pinned here.
+  "assets": {
+    "directory": "./dist",
+    // There are no client-side routes: an unknown path is a plain 404.
+    "not_found_handling": "none"
+  },
+  // Served on <name>.<subdomain>.workers.dev until a custom domain is chosen;
+  // then add it here, e.g.
+  // "routes": [{ "pattern": "strata.example.com", "custom_domain": true }],
+  "workers_dev": true,
+  "preview_urls": false
+}

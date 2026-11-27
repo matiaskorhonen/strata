@@ -1,0 +1,2 @@
+# Files in dist/ that Workers static assets must not serve.
+.DS_Store
