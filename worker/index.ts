@@ -1,0 +1,141 @@
+// The site's Worker. Static assets are served without it; wrangler.jsonc
+// runs it first only for /session and /proxy. See "Networking" in the README.
+import { parseAllowedHosts } from "./hosts";
+import { MAX_BODY_BYTES, proxyFetch, textResponse } from "./proxy";
+import { readCookie, SESSION_COOKIE, sessionCookie, signSession, verifySession } from "./session";
+
+interface RateLimit {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+export interface Env {
+  /** Turnstile's public site key, for the page's widget. */
+  TURNSTILE_SITE_KEY?: string;
+  /** Secret. */
+  TURNSTILE_SECRET_KEY?: string;
+  /** Secret: signs session cookies. */
+  SESSION_SECRET?: string;
+  /**
+   * The hostname Turnstile must report the challenge was solved on. Defaults
+   * to the request's. Turnstile's test keys always report example.com.
+   */
+  TURNSTILE_HOSTNAME?: string;
+  /** Optional allowlist of upstream hostnames; empty or unset allows any public host. */
+  ALLOWED_HOSTS?: string;
+  /** Tests only: JSON map of hostname to the origin to connect to instead. */
+  TEST_UPSTREAM_OVERRIDES?: string;
+  PROXY_RATE_LIMIT?: RateLimit;
+}
+
+const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+/** Rate-limit units per request: anything that can change upstream state counts for more. */
+const WEIGHT_READ = 1;
+const WEIGHT_WRITE = 5;
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...headers },
+  });
+
+/** Only the page's own fetch() calls: not other sites, and not navigations or embeds on ours. */
+function isSameOriginFetch(request: Request): boolean {
+  return request.headers.get("sec-fetch-site") === "same-origin" && request.headers.get("sec-fetch-dest") === "empty";
+}
+
+function configured(env: Env): env is Env & Required<Pick<Env, "TURNSTILE_SITE_KEY" | "TURNSTILE_SECRET_KEY" | "SESSION_SECRET">> {
+  return !!(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY && env.SESSION_SECRET);
+}
+
+async function handleSession(request: Request, env: Env): Promise<Response> {
+  if (!configured(env)) return json(503, { error: "networking is not configured" });
+  if (request.method === "GET") return json(200, { siteKey: env.TURNSTILE_SITE_KEY });
+  if (request.method !== "POST") return json(405, { error: "method not allowed" }, { allow: "GET, POST" });
+  if (!isSameOriginFetch(request)) return json(403, { error: "cross-site request" });
+
+  let token: unknown;
+  try {
+    token = ((await request.json()) as { token?: unknown }).token;
+  } catch {
+    token = undefined;
+  }
+  if (typeof token !== "string" || !token || token.length > 2048) return json(400, { error: "missing token" });
+
+  const form = new FormData();
+  form.set("secret", env.TURNSTILE_SECRET_KEY);
+  form.set("response", token);
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip) form.set("remoteip", ip);
+  let outcome: { success?: boolean; hostname?: string; "error-codes"?: string[] };
+  try {
+    const res = await fetch(SITEVERIFY, { method: "POST", body: form });
+    outcome = await res.json();
+  } catch {
+    return json(502, { error: "could not reach Turnstile" });
+  }
+  const hostname = env.TURNSTILE_HOSTNAME || new URL(request.url).hostname;
+  if (outcome.success !== true || outcome.hostname !== hostname) {
+    console.warn("strata: Turnstile rejected a token", { errors: outcome["error-codes"], hostname: outcome.hostname });
+    return json(403, { error: "Turnstile verification failed" });
+  }
+
+  const { value, session } = await signSession(env.SESSION_SECRET, Date.now());
+  return json(200, { expiresAt: session.expires * 1000 }, { "set-cookie": sessionCookie(value) });
+}
+
+async function handleProxy(request: Request, env: Env): Promise<Response> {
+  if (!configured(env)) return textResponse(503, "strata proxy: networking is not configured");
+  if (!isSameOriginFetch(request)) return textResponse(403, "strata proxy: cross-site request");
+  const method = request.method.toUpperCase();
+  if (!METHODS.has(method)) return textResponse(405, `strata proxy: ${method} is not proxied`);
+
+  const check = await verifySession(env.SESSION_SECRET, readCookie(request.headers.get("cookie"), SESSION_COOKIE), Date.now());
+  if (!check.ok) {
+    return textResponse(401, `strata proxy: session ${check.reason}; reload the page to get a new one`, {
+      "x-strata-session": check.reason,
+    });
+  }
+
+  if (env.PROXY_RATE_LIMIT) {
+    const weight = method === "GET" || method === "HEAD" ? WEIGHT_READ : WEIGHT_WRITE;
+    for (let i = 0; i < weight; i++) {
+      if (!(await env.PROXY_RATE_LIMIT.limit({ key: check.session.id })).success) {
+        return textResponse(429, "strata proxy: too many requests; slow down", { "retry-after": "60" });
+      }
+    }
+  }
+
+  let body: ArrayBuffer | undefined;
+  if (method !== "GET" && method !== "HEAD") {
+    const length = Number(request.headers.get("content-length") ?? 0);
+    if (length > MAX_BODY_BYTES) return textResponse(413, "strata proxy: request body too large");
+    body = await request.arrayBuffer();
+    if (body.byteLength > MAX_BODY_BYTES) return textResponse(413, "strata proxy: request body too large");
+  }
+
+  const requestUrl = new URL(request.url);
+  let upstreamOverrides: Record<string, string> | undefined;
+  try {
+    if (env.TEST_UPSTREAM_OVERRIDES) upstreamOverrides = JSON.parse(env.TEST_UPSTREAM_OVERRIDES);
+  } catch {
+    console.error("strata: TEST_UPSTREAM_OVERRIDES is not JSON; ignoring it");
+  }
+  const target = requestUrl.searchParams.get("url");
+  const response = await proxyFetch(target, method, request.headers, body, {
+    policy: { ownHostname: requestUrl.hostname, allowedHosts: parseAllowedHosts(env.ALLOWED_HOSTS) },
+    fetch: (url, init) => fetch(url, init),
+    upstreamOverrides,
+  });
+  console.log("strata proxy", { session: check.session.id.slice(0, 8), method, target, status: response.status });
+  return response;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/session") return handleSession(request, env);
+    if (pathname === "/proxy") return handleProxy(request, env);
+    return new Response("Not found\n", { status: 404 });
+  },
+};

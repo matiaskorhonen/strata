@@ -1,0 +1,10 @@
+// The Worker from wrangler.jsonc without the static assets (so the tests
+// don't need a build) and with a low rate limit. Vars and secrets come from
+// worker.test.ts.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "strata-test",
+  "main": "../../worker/index.ts",
+  "compatibility_date": "2026-11-23",
+  "ratelimits": [{ "name": "PROXY_RATE_LIMIT", "namespace_id": "9101", "simple": { "limit": 10, "period": 60 } }]
+}

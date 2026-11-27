@@ -6,7 +6,9 @@ A static web page that boots a 32-bit x86 Debian guest in the browser with
 
 The guest's root filesystem is served lazily over virtio 9p: the page fetches a
 JSON index of the filesystem up front, and individual files only when the guest
-reads them. The production build is plain static files with no backend.
+reads them. The production build is static files, plus a small Cloudflare
+Worker that only exists to give the guest an HTTP proxy (see
+[Networking](#networking)); everything else works without it.
 
 Instead of booting Linux on every page load, the page restores a snapshot of
 the emulator saved at the shell prompt (`state.bin.zst`, about 17 MiB), so it
@@ -159,6 +161,135 @@ the state is saved in UTC. It drops the page cache before this rather than
 after, so `date`, `ln` and the UTC zone file are already in the guest's memory
 after a restore.
 
+### Networking
+
+The guest can make plain HTTP requests to the outside world, so Ruby 1.0's
+`TCPsocket` (or bash's `/dev/tcp`) can fetch something real:
+
+```bash
+exec 3<>/dev/tcp/example.com/80; printf 'GET / HTTP/1.0\r\nHost: example.com\r\n\r\n' >&3; cat <&3
+```
+
+**Backend.** The guest has a virtio NIC (`net_device` in `v86MachineOptions`)
+behind v86's `fetch` backend, which emulates a tiny network in the page:
+DHCP hands out `192.168.86.100` with `192.168.86.1` as the gateway and DNS
+server, DNS answers every name with `192.168.87.1`, and a TCP connection to
+port 80 on any address is read as an HTTP request and replayed with `fetch()`
+to the URL its request line and `Host` header name. Nothing but HTTP gets out:
+no HTTPS from the guest, no other ports, no UDP. On an `https:` page, v86 turns
+the guest's `http://` URLs into `https://` ones, so the guest talks plain HTTP
+while the request leaves over TLS (and an upstream redirect from `http` to
+`https` just works). The alternatives were `wsproxy`, which needs raw
+Ethernet and a TAP device on a server, and `wisp`, which would run on Workers
+but runs into the per-invocation cap on outbound connections, `connect()`
+being unable to reach Cloudflare IPs, and deploys dropping long-lived
+WebSockets. `fetch` needs nothing but HTTP, which is all the guest needs.
+
+**Proxy.** A browser can't `fetch()` arbitrary sites (CORS), so v86 sends
+every request to `/proxy?url=<target>` (its `cors_proxy` option), a Worker on
+the same origin as the page (`worker/`, routed with `run_worker_first` in
+`wrangler.jsonc`; all other paths are served straight from the assets). Same
+origin means no CORS headers or preflights, and the session can be a cookie.
+The proxy:
+
+- only answers the page's own `fetch()`es: `Sec-Fetch-Site: same-origin` and
+  `Sec-Fetch-Dest: empty`, so not other sites, and not a navigation or an
+  embed on ours;
+- needs a valid session (below), and answers `401` with `X-Strata-Session:
+  missing`, `invalid` or `expired` otherwise;
+- rate limits on the session ID with the Workers rate limiting binding: 120
+  units a minute, a `GET` or `HEAD` costing 1 and anything else 5. These
+  limits are counted per Cloudflare location, so they're approximate;
+- forwards at most 1 MiB of request body;
+- only fetches `http:` and `https:` URLs without credentials, whose host
+  passes the checks below, and follows redirects itself, up to five, checking
+  every hop (303 turns a `POST` into a `GET`, as does 301 or 302; 307 and 308
+  keep the method and body);
+- drops `Cookie`, `Referer`, `Origin`, `Forwarded`, `X-Forwarded-*`,
+  `X-Real-IP`, `CF-*` and `Sec-*` from the request, and `Set-Cookie`, HSTS,
+  CSP, `Alt-Svc`, `Clear-Site-Data`, CORS, `Link`, `Refresh` and reporting
+  headers from the response. Responses get `Content-Security-Policy: sandbox;
+  default-src 'none'`, `nosniff` and `no-store`, so an upstream page can
+  never act as one of ours. So the session cookie never reaches an upstream,
+  and an upstream's cookies never reach our origin.
+
+**Allowlist.** Off by default. If `ALLOWED_HOSTS` (a var in
+`wrangler.jsonc`) is empty or unset, any public host is allowed; set it to
+hostnames separated by commas to allow only those (exact matches, ignoring
+case and a trailing dot). Some targets are refused either way, including when
+a redirect points at them: the proxy's own hostname (so it can't call itself),
+IP literals (every IPv4 spelling the URL parser accepts, and IPv6), `localhost`
+and `*.localhost`, `*.local`, `*.internal`, and single-label names. With the
+allowlist off, Turnstile and the rate limit are the only protection against
+abuse, so watch the Worker's logs (observability is on; each request logs the
+first 8 characters of its session ID, the method, the target and the status)
+after launch, and turn the allowlist on if anything odd shows up.
+
+**Sessions.** Before booting, the page asks `GET /session` for the Turnstile
+site key. If that fails (Vite's dev server, a plain static server, or a
+Worker without its keys and secrets), networking is off: the guest still has
+its NIC, which is part of the saved state, but no backend behind it, and the
+page doesn't bring it up. Otherwise the page renders a Turnstile widget in
+managed mode, which stays invisible unless Turnstile wants a click (then it
+shows in the bottom-right corner), and doesn't hold up the boot. It POSTs the
+token to `/session`, and the Worker checks it with `siteverify`, requiring
+`success` and that `hostname` is the request's own (or `TURNSTILE_HOSTNAME`,
+for tests: Turnstile's test keys always say `example.com`). It then sets a
+stateless session cookie, `strata_session`: a random ID and an expiry an hour
+away, signed with HMAC-SHA256 under `SESSION_SECRET` (`HttpOnly; Secure;
+SameSite=Strict; Path=/proxy; Max-Age=3600`). Nothing is stored on the
+server.
+
+**Expiry.** v86 builds the proxy URL afresh for every request, and the
+session is a cookie, so a session can be renewed without touching the
+emulator. Five minutes before it runs out, the page resets the widget, which
+solves a new challenge and gets a new cookie. If a request still comes back
+`401` with `X-Strata-Session` (a laptop that slept through the renewal, say),
+the guest sees the `401`, and the page notes it in the corner and renews.
+
+**In the guest.** The image has `systemd-networkd` (part of bookworm's
+`systemd`) configured to DHCP on any Ethernet interface
+(`images/debian/network/`), but disabled, so DHCP never runs at build time or
+while the state is saved: a restored guest would otherwise keep a lease from
+the build. Once the page has set the clock (see above), it writes `net up` to
+the same port, and `strata-clock` starts `systemd-networkd` (or restarts it
+if it's already running: `networkctl reconfigure` needs D-Bus, which the
+guest doesn't have), waits for an address with
+`systemd-networkd-wait-online` (30 s at most), points `/etc/resolv.conf` at
+the DNS server from the lease, and answers `net ok <address>` or `net
+failed`. As with the time, anything unrecognised on the port is ignored, and
+the lines after it are still applied. The page doesn't hold the prompt for
+this; a request made in the first second or two after the prompt appears may
+find the network still coming up. `pnpm build:state` checks that the guest
+has a NIC besides `lo` and that `systemd-networkd` is inactive when the state
+is saved. v86 normally gives a restored NIC a new random MAC, which the guest
+wouldn't notice, so the page and the state builder pass
+`preserve_mac_from_state_image`: fetch-backend guests can't see each other,
+so they can all share the build's MAC. The image also gets `netbase`
+(`/etc/protocols` and `/etc/services`), without which Ruby 1.0's `TCPsocket`
+fails with "no such proto tcp". Ruby 0.95 has no socket extension at all.
+
+v86's DHCP server (in 0.5.476) puts the lease time (option 51) in its ACK
+but not in its OFFER, and `systemd-networkd` ignores an offer without one
+("received lease lacks address, server address or lease lifetime"), so the
+`.network` file sets `FallbackLeaseLifetimeSec=forever`, which is what it's
+for.
+
+**Setting it up.** Create a Turnstile widget (managed mode) for the site's
+hostname in the Cloudflare dashboard, put its site key in `TURNSTILE_SITE_KEY`
+in `wrangler.jsonc`, and set the two secrets:
+
+```bash
+pnpm exec wrangler secret put TURNSTILE_SECRET_KEY
+```
+
+```bash
+openssl rand -base64 32 | pnpm exec wrangler secret put SESSION_SECRET
+```
+
+Until all three are set, `/session` and `/proxy` answer `503` and the page
+runs with networking off. Changing `SESSION_SECRET` ends every session.
+
 ### Typing straight after Enter
 
 While bash's readline is editing a line it turns off the tty's echo, and it
@@ -181,9 +312,20 @@ readline to accept the line before typing more (see `countAcceptedLines` in
 pnpm test
 ```
 
-runs the Vitest unit tests (`tests/unit/`). `strata-clock.test.ts` runs the
-guest's `strata-clock` script on the host, with a temporary directory for `/`
-and a stub `date`.
+runs the Vitest unit tests (`tests/unit/`) and the Worker's integration
+tests (`tests/integration/`). `strata-clock.test.ts` runs the guest's
+`strata-clock` script on the host, with a temporary directory for `/`, a stub
+`date`, and stubs for `systemctl` and `systemd-networkd-wait-online` that
+hand out a fake lease. The `worker-*`
+tests cover session signing and checking (valid, expired, tampered,
+malformed), the host checks with the allowlist off and on, header stripping
+and redirect handling. `tests/integration/worker.test.ts` runs the Worker
+under `wrangler dev` (its own config, `wrangler.test.jsonc`, without assets
+and with a limit of 10) against a local fixture server, with Turnstile's
+always-pass and always-fail test keys, which call Cloudflare's real
+`siteverify`, so these tests need the internet. (Not under wrangler's
+`createTestHarness`: its outbound `fetch()` follows redirects even with
+`redirect: "manual"`, so it can't test the checks on each hop.)
 
 ```bash
 pnpm exec playwright install chromium
@@ -194,7 +336,20 @@ pnpm test:e2e
 ```
 
 runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
-They need the guest image built first. They load the page, check that it
+They need the guest image built first, and `pnpm build` too for the
+`network` project (`network.spec.ts`), which runs against `dist/` under
+`wrangler dev`: allowlist off on port 8787 and on at 8788, with Turnstile's
+always-pass keys (`tests/e2e/network/*.env`) and `fixture.test` and
+`other.test` sent to a local fixture server (`TEST_UPSTREAM_OVERRIDES`, a
+test-only var: the host checks still see the name the guest used, though the
+fixture sees its own address as `Host`, so the tests tell requests apart by
+path). It checks
+that after a restore and after a cold boot the guest gets an address and
+fetches from the fixture with bash's `/dev/tcp`; that with the allowlist on an
+unlisted host gets a `403` from the proxy and a listed one works, and with it
+off both work; that `*.local` names and the proxy's own hostname are
+refused; and that every Ruby with a
+`checks.http` fetches the fixture. They load the page, check that it
 reaches the shell prompt from the saved state without printing any kernel boot
 messages, that the welcome names every version in `rubies/versions.json`, that
 the guest's `date +%s` is within 5 seconds of the browser's clock (also with
@@ -264,9 +419,10 @@ uploaded as the `playwright-report` artifact.
 ## Deployment
 
 The site is deployed to [Cloudflare Workers static
-assets](https://developers.cloudflare.com/workers/static-assets/) as an
-assets-only Worker named `strata` (`wrangler.jsonc`): there is no Worker
-script, just the files in `dist/`. It lives at
+assets](https://developers.cloudflare.com/workers/static-assets/) as a Worker
+named `strata` (`wrangler.jsonc`): the files in `dist/`, plus the script in
+`worker/`, which only runs for `/session` and `/proxy` (see
+[Networking](#networking)). It lives at
 <https://strata.matias.workers.dev/>, on the Matias Korhonen Cloudflare
 account. To use a custom domain, add it as a `routes` entry with
 `"custom_domain": true` in `wrangler.jsonc` and update `SITE_URL` (below).
@@ -326,7 +482,10 @@ pnpm preview:worker
 ```
 
 serves `dist/` with `wrangler dev` on `http://localhost:8787/`, with the same
-asset handling and `_headers` rules as production.
+asset handling and `_headers` rules as production, and the Worker. For
+networking, give it Turnstile's test keys, e.g. with
+`pnpm preview:worker --env-file tests/e2e/network/open.env` (whose
+`TEST_UPSTREAM_OVERRIDES` only affects `fixture.test` and `other.test`).
 
 ### Credentials
 
@@ -340,7 +499,9 @@ The `deploy` job runs in the `production` GitHub environment and reads:
 
 To set it up: create the `production` environment under the repository's
 **Settings → Environments** (optionally limited to the `main` branch), add the
-two secrets to it, and set `SITE_URL`.
+two secrets to it, and set `SITE_URL`. The Worker's own secrets
+(`TURNSTILE_SECRET_KEY` and `SESSION_SECRET`) live on Cloudflare, not in
+GitHub, and survive deploys; see [Networking](#networking).
 
 ## Historic Rubies
 
@@ -403,6 +564,7 @@ Everything about a version is in its `rubies/versions.json` entry, which
    | `checks.stdin` | A `script` (an array of lines) typed on stdin in the e2e tests, and the first line of its `output`. |
    | `checks.busyLoop` | Code for `-e` that never finishes, interrupted with Ctrl-C in the e2e tests. |
    | `checks.interruptStatus` | Optional: the exit status expected after that Ctrl-C, if it isn't 130 (killed by SIGINT). Ruby 1.0 raises `Interrupt` and exits with 1. |
+   | `checks.http` | Optional: code for `-e` that makes a plain HTTP GET with whatever the version has and prints the response, run as `ruby -e <code> <host> <path>` by the networking e2e test. Leave it out for a version with nothing usable (Ruby 0.95 has no socket extension). |
    | `checks.samples` | Bundled `sample/` scripts for `test:ruby`: `script`, optional `args`, and exact `output`. |
 
    Syntax varies between releases (0.95 has `while TRUE` but no `loop do`;
@@ -498,13 +660,16 @@ rubies/versions.json       Pinned Ruby tarballs, known test failures and per-ver
 patches/ruby-<version>/    Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
 .github/workflows/ci.yml   CI: unit tests, image build, e2e tests and deployment
-wrangler.jsonc             Cloudflare Workers config (assets-only Worker serving dist/)
+images/debian/network/     systemd-networkd config for the guest's NIC, brought up on "net up"
+worker/                    The Worker: /session (Turnstile) and /proxy (the guest's HTTP proxy)
+wrangler.jsonc             Cloudflare Workers config (dist/ as assets, worker/ for /session and /proxy)
 public/_headers            Cache headers for Workers static assets
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.mjs
 src/state.ts               Saved-state manifest check
 src/boot.ts                Chooses between restoring the saved state and a cold boot
 src/serial-batcher.ts      Batches serial output into one terminal write per frame
+src/network.ts             Turnstile, the session cookie and its renewal, on the page
 src/main.ts                Wires v86's first serial port to ghostty-web, sends the clock, prints the welcome
 v86.lock.json              Pinned v86 commit and checksums of fetched files
 ```

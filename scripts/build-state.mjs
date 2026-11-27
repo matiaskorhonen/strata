@@ -158,6 +158,22 @@ if (!(await setClock(undefined, "Asia/Kolkata"))) await clockFailed("did not ack
 await zoneIs("+0530");
 if (!(await setClock(undefined, "UTC"))) await clockFailed("did not acknowledge the time");
 await zoneIs("+0000");
+// The page's networking needs the virtio NIC to have been found and its
+// driver loaded. The network itself stays down: the page brings it up with
+// "net up" after a restore, so the state has no lease or address in it.
+const nics = (await run("ls /sys/class/net")).trim().split(/\s+/).filter((n) => n !== "lo");
+if (nics.length === 0) {
+  console.error("The guest has no network interface; lsmod says:");
+  console.error(await run("lsmod | grep -i virtio"));
+  process.exit(1);
+}
+const networkd = (await run("systemctl is-active systemd-networkd.service")).trim();
+if (networkd !== "inactive") {
+  console.error(`systemd-networkd is ${networkd}; it must stay down until the page sends "net up"`);
+  process.exit(1);
+}
+console.log(`Network interface: ${nics.join(", ")} (down until "net up")`);
+
 console.log(`strata-clock is running; guest time ${(await run("date +%FT%T%z")).trim()}`);
 
 await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));

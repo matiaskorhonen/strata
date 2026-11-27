@@ -9,6 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
         linux-image-686 \
+        netbase \
         systemd-sysv \
         tzdata \
     && apt-get clean && \
@@ -69,6 +70,15 @@ COPY root.bashrc /root/.bashrc
 COPY --chmod=755 clock/strata-clock /usr/local/sbin/strata-clock
 COPY clock/strata-clock.service /etc/systemd/system/strata-clock.service
 RUN systemctl enable strata-clock.service
+
+# Networking, brought up by strata-clock on "net up" from the page (see the
+# README's "Networking"). systemd-networkd is in the systemd package; keep it
+# disabled so DHCP runs after a restore, not while the state is saved. netbase
+# is /etc/protocols and /etc/services, without which old Rubies' TCPsocket
+# fails with "no such proto tcp".
+COPY network/50-strata.network /etc/systemd/network/50-strata.network
+RUN systemctl disable systemd-networkd.service systemd-networkd.socket 2>/dev/null; \
+    test "$(systemctl is-enabled systemd-networkd.service)" = disabled
 
 # Historic Rubies, staged from their build images (rubies/Dockerfile) by
 # scripts/build-image.mjs: /opt/ruby/<version>/ and /usr/local/bin/ruby-<version>.

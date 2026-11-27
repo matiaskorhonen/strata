@@ -15,6 +15,14 @@
 #               instead, which has no DST and exists only for whole hours
 #               from -1200 to +1400, and answers "tz ok Etc/GMT-2". Failing
 #               both, it puts the guest in UTC and answers "tz unknown".
+#   net up      Brings up the network: starts systemd-networkd (disabled in the
+#               image, so DHCP never runs while the state is saved), or
+#               restarts it to redo DHCP if it's already running, waits for an address
+#               from v86's DHCP server, points /etc/resolv.conf at the DNS
+#               server it gave, and answers "net ok <address>", or
+#               "net failed" if there's no NIC or no lease within
+#               NET_TIMEOUT seconds. The clock lines after it wait until it's
+#               done; the page sends it only once the clock is set.
 #
 # Anything else is ignored. The page sends the zone before the time and waits
 # for "ok" before it lets anything be typed, since `date` may have to come
@@ -60,6 +68,48 @@ set_zone() {
     ln -sfn "$ZONEINFO/$1" "$ROOT/etc/localtime" && echo "$1" >"$ROOT/etc/timezone"
 }
 
+NET_TIMEOUT=${STRATA_NET_TIMEOUT:-30}
+
+# Prints the first network interface other than loopback.
+net_iface() {
+    for dev in "$ROOT"/sys/class/net/*; do
+        name=${dev##*/}
+        [ "$name" = lo ] || [ ! -e "$dev" ] || { echo "$name"; return 0; }
+    done
+    return 1
+}
+
+# Prints KEY's value from the networkd lease file $1.
+lease_value() {
+    sed -n "s/^$2=//p" "$1" | head -n 1
+}
+
+net_up() {
+    iface=$(net_iface) || return 1
+    ifindex=$(cat "$ROOT/sys/class/net/$iface/ifindex") || return 1
+    lease=$ROOT/run/systemd/netif/leases/$ifindex
+    # Restart rather than `networkctl reconfigure`, which needs D-Bus, and
+    # the guest has none. Either way, wait for a new lease, not an old one.
+    rm -f "$lease"
+    if systemctl is-active --quiet systemd-networkd.service; then
+        systemctl restart systemd-networkd.service >/dev/null 2>&1 || return 1
+    else
+        systemctl start systemd-networkd.service >/dev/null 2>&1 || return 1
+    fi
+    "$ROOT/lib/systemd/systemd-networkd-wait-online" --interface="$iface" --ipv4 \
+        --timeout="$NET_TIMEOUT" >/dev/null 2>&1 || return 1
+    [ -f "$lease" ] || return 1
+    address=$(lease_value "$lease" ADDRESS)
+    dns=$(lease_value "$lease" DNS)
+    dns=${dns%% *}
+    case $address in '' | *[!0-9.]*) return 1 ;; esac
+    case $dns in
+        '' | *[!0-9.]*) ;;
+        *) echo "nameserver $dns" >"$ROOT/etc/resolv.conf" ;;
+    esac
+    echo "$address"
+}
+
 if [ -z "${STRATA_CLOCK_STDIO:-}" ]; then
     exec </dev/ttyS1 >/dev/ttyS1
     # Canonical mode, so read gets whole lines; no echo back to the page.
@@ -84,6 +134,13 @@ while IFS= read -r line; do
                 set_zone UTC
                 # Not echoed back verbatim: it could be anything.
                 echo "tz unknown"
+            fi
+            ;;
+        'net up')
+            if address=$(net_up); then
+                echo "net ok $address"
+            else
+                echo "net failed"
             fi
             ;;
         '' | *[!0-9.]*) ;;

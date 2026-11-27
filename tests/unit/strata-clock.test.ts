@@ -35,6 +35,7 @@ function clock(...lines: string[]) {
       PATH: `${join(root, "bin")}:/usr/bin:/bin`,
       STRATA_CLOCK_ROOT: root,
       STRATA_CLOCK_STDIO: "1",
+      STRATA_NET_TIMEOUT: "1",
     },
     encoding: "utf8",
   });
@@ -142,5 +143,88 @@ describe("strata-clock", () => {
       expect(clock("tz ../../etc/passwd +0500")).toEqual(["tz ok Etc/GMT-5"]);
       expect(localtime()).toBe("/usr/share/zoneinfo/Etc/GMT-5");
     });
+  });
+});
+
+/**
+ * A guest with NIC `iface` and stand-ins for systemctl and
+ * systemd-networkd-wait-online. Starting or restarting networkd "leases"
+ * `address` with DNS server `dns` (no lease if address is undefined), and
+ * every call is logged to net.log.
+ */
+function fakeNetwork({ iface = "enp0s5", address, dns = "192.168.86.1" }: { iface?: string | null; address?: string; dns?: string }) {
+  mkdirSync(join(root, "sys/class/net/lo"), { recursive: true });
+  writeFileSync(join(root, "sys/class/net/lo/ifindex"), "1\n");
+  if (iface) {
+    mkdirSync(join(root, "sys/class/net", iface));
+    writeFileSync(join(root, "sys/class/net", iface, "ifindex"), "2\n");
+  }
+  mkdirSync(join(root, "run/systemd/netif/leases"), { recursive: true });
+  mkdirSync(join(root, "lib/systemd"), { recursive: true });
+  const log = `echo "$(basename "$0") $*" >>"${root}/net.log"`;
+  const lease = address
+    ? `printf 'ADDRESS=%s\\nNETMASK=255.255.255.0\\nDNS=%s\\n' '${address}' '${dns}' >"${root}/run/systemd/netif/leases/2"`
+    : ":";
+  const stub = (path: string, body: string) => {
+    writeFileSync(join(root, path), `#!/bin/sh\n${log}\n${body}\n`);
+    chmodSync(join(root, path), 0o755);
+  };
+  stub(
+    "bin/systemctl",
+    `case "$*" in
+       "is-active --quiet systemd-networkd.service") [ -e "${root}/networkd.running" ] ;;
+       "start systemd-networkd.service" | "restart systemd-networkd.service") touch "${root}/networkd.running"; ${lease} ;;
+       *) exit 1 ;;
+     esac`,
+  );
+  stub("lib/systemd/systemd-networkd-wait-online", `[ -f "${root}/run/systemd/netif/leases/2" ]`);
+}
+
+const netCalls = () => readFileSync(join(root, "net.log"), "utf8").split("\n").filter(Boolean);
+
+describe("strata-clock net up", () => {
+  it("starts networkd, waits for a lease and points resolv.conf at its DNS server", () => {
+    fakeNetwork({ address: "192.168.86.100" });
+    expect(clock("net up")).toEqual(["net ok 192.168.86.100"]);
+    expect(readFileSync(join(root, "etc/resolv.conf"), "utf8")).toBe("nameserver 192.168.86.1\n");
+    expect(netCalls()).toEqual([
+      "systemctl is-active --quiet systemd-networkd.service",
+      "systemctl start systemd-networkd.service",
+      "systemd-networkd-wait-online --interface=enp0s5 --ipv4 --timeout=1",
+    ]);
+  });
+
+  it("restarts a running networkd for a new lease on a repeated net up", () => {
+    fakeNetwork({ address: "192.168.86.100" });
+    expect(clock("net up", "net up")).toEqual(["net ok 192.168.86.100", "net ok 192.168.86.100"]);
+    expect(netCalls().filter((c) => /^systemctl (re)?start/.test(c))).toEqual([
+      "systemctl start systemd-networkd.service",
+      "systemctl restart systemd-networkd.service",
+    ]);
+  });
+
+  it("answers net failed without a lease or a NIC", () => {
+    fakeNetwork({});
+    expect(clock("net up")).toEqual(["net failed"]);
+    rmSync(join(root, "sys"), { recursive: true });
+    fakeNetwork({ iface: null, address: "192.168.86.100" });
+    expect(clock("net up")).toEqual(["net failed"]);
+  });
+
+  it("doesn't let a bad lease reach resolv.conf", () => {
+    fakeNetwork({ address: "192.168.86.100", dns: "1.2.3.4;evil" });
+    expect(clock("net up")).toEqual(["net ok 192.168.86.100"]);
+    expect(() => readFileSync(join(root, "etc/resolv.conf"))).toThrow();
+  });
+
+  it("keeps applying the time lines after net up and garbage", () => {
+    fakeNetwork({ address: "192.168.86.100" });
+    expect(clock("net up", "net", "net down", "net up now", "1700000000", "tz Asia/Kolkata", "net up", "1700000001")).toEqual([
+      "net ok 192.168.86.100",
+      "ok 1700000000",
+      "tz ok Asia/Kolkata",
+      "net ok 192.168.86.100",
+      "ok 1700000001",
+    ]);
   });
 });

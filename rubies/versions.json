@@ -41,6 +41,7 @@
       "busyLoop": "loop do x = 1 end",
       "localOffset": "print Time.now.strftime(\"%z\"), \"\\n\"",
       "interruptStatus": 1,
+      "http": "require \"socket\"; s = TCPsocket.open(ARGV[0], 80); s.write(\"GET \" + ARGV[1] + \" HTTP/1.0\\r\\nHost: \" + ARGV[0] + \"\\r\\n\\r\\n\"); while line = s.gets; print line; end",
       "samples": [
         { "script": "fib.rb", "output": "6765\n" },
         { "script": "sieve.rb", "args": ["30"], "output": "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },

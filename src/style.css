@@ -16,3 +16,28 @@ body {
   caret-color: transparent;
   outline: none;
 }
+#network {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 12px;
+  border: 1px solid #3b4252;
+  border-radius: 6px;
+  background: #1b1f26;
+  color: #d8dee9;
+  font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+  z-index: 1;
+}
+#network[hidden] {
+  display: none;
+}
+#network-status:empty {
+  display: none;
+}
+#network-status {
+  margin: 0;
+}
+#turnstile-widget:not(:empty) + #network-status:not(:empty) {
+  margin-top: 8px;
+}

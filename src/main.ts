@@ -14,9 +14,13 @@ import {
   CLOCK_SERIAL,
   debian,
   endsWithPrompt,
+  type NetReply,
+  netUp,
+  networkOptions,
   syncClock,
   v86MachineOptions,
 } from "./guest";
+import { type FetchLike, type NetworkSession, networkSiteKey, type SessionState, startSession, watchForExpiry } from "./network";
 import { welcomeText } from "./rubies";
 import { SerialBatcher } from "./serial-batcher";
 import "./style.css";
@@ -58,6 +62,10 @@ term.focus();
 
 const DIM = (text: string) => `\x1b[2m${text}\x1b[0m\r\n`;
 
+// Networking needs the site's Worker; ask it for the Turnstile key while the
+// state downloads.
+const siteKeyRequest = networkSiteKey(base);
+
 const plan = await planBoot(guest, base, v86Version, {
   onStateDownload: (bytes) =>
     term.write(DIM(`Restoring saved state (${(bytes / 2 ** 20).toFixed(1)} MiB)...`)),
@@ -69,6 +77,44 @@ if (plan.mode === "cold" && plan.rejected) {
   console.info(`strata: cold booting (${plan.reason})`);
 }
 
+const siteKey = await siteKeyRequest;
+
+// What the page knows about the guest's network, shown in a corner only when
+// something needs the visitor's attention.
+const network: { session?: SessionState; address?: string; failed?: boolean } = {};
+const networkBox = document.getElementById("network")!;
+const networkStatus = document.getElementById("network-status")!;
+let turnstileVisible = false;
+function showNetwork(message?: string) {
+  networkStatus.textContent = message ?? "";
+  networkBox.hidden = !message && !turnstileVisible;
+}
+
+// Solve Turnstile before the guest needs the network. It's invisible unless
+// Turnstile wants a click, and doesn't hold up the boot.
+let session: NetworkSession | undefined;
+if (siteKey) {
+  session = startSession({
+    root: base,
+    siteKey,
+    container: document.getElementById("turnstile-widget")!,
+    onInteractive(visible) {
+      turnstileVisible = visible;
+      showNetwork(visible ? "Confirm you're human to turn on the guest's network:" : undefined);
+    },
+    onChange(state, detail) {
+      network.session = state;
+      if (state === "ok") showNetwork();
+      else if (state === "failed") {
+        console.warn(`strata: no network session (${detail})`);
+        showNetwork("Networking is unavailable: the check didn't pass. Reload the page to try again.");
+      } else if (state === "expired") showNetwork("The network session expired; renewing it...");
+    },
+  });
+} else {
+  console.info("strata: networking is off (no /session on this server)");
+}
+
 // serial0_send() sends one UTF-16 code unit per byte, which mangles anything
 // outside ASCII, so encode what goes to the guest as UTF-8 ourselves.
 const utf8 = new TextEncoder();
@@ -78,9 +124,22 @@ const emulator = new V86({
   bios: { url: `${base}bios/seabios.bin` },
   vga_bios: { url: `${base}bios/vgabios.bin` },
   filesystem: plan.filesystem,
+  // The NIC is always there (it's part of the saved state); give it the
+  // fetch backend only when there's a proxy to talk to.
+  ...(siteKey ? { net_device: networkOptions(base) } : {}),
   ...(plan.mode === "state" ? { initial_state: plan.initial_state } : {}),
   autostart: true,
 });
+
+// Notice when the proxy says the session has run out, and get a new one.
+const adapter = (emulator as unknown as { network_adapter?: { fetch?: FetchLike } }).network_adapter;
+if (session && adapter?.fetch) {
+  adapter.fetch = watchForExpiry(adapter.fetch, () => {
+    // Only a session we had can expire; before the first one, the challenge
+    // is still being solved and resetting it would start it over.
+    if (session.state === "ok") session.renew();
+  });
+}
 
 const batcher = new SerialBatcher(
   (chunk) => term.write(chunk),
@@ -88,7 +147,10 @@ const batcher = new SerialBatcher(
 );
 
 // The list of Rubies and a one-liner to try, printed above the first prompt.
-const welcome = welcomeText(Object.entries(versions).map(([version, entry]) => ({ version, ...entry })));
+const welcome = welcomeText(
+  Object.entries(versions).map(([version, entry]) => ({ version, ...entry })),
+  { network: !!siteKey },
+);
 // Readline's clear-screen with a numeric argument (M-1 C-l) redraws the
 // prompt on the current line instead of clearing the screen, so it lands
 // below the welcome. It doesn't touch the line being edited or the history.
@@ -131,6 +193,26 @@ async function setClockThenWelcome(beforeWelcome?: () => void) {
   beforeWelcome?.();
   showWelcome();
   releaseInput();
+  if (siteKey) void bringNetworkUp();
+}
+
+/**
+ * Has strata-clock run DHCP against v86's fetch backend, on the same port and
+ * after the clock is set, so a restored guest gets its address now rather
+ * than keeping one from when the state was saved.
+ */
+async function bringNetworkUp() {
+  const net = netUp({ send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, utf8.encode(line)) });
+  emulator.add_listener("serial1-output-byte", net.push);
+  const reply: NetReply | undefined = await net.done;
+  emulator.remove_listener("serial1-output-byte", net.push);
+  if (reply?.ok) {
+    network.address = reply.address;
+    console.info(`strata: guest network up at ${reply.address}`);
+  } else {
+    network.failed = true;
+    console.warn(`strata: the guest's network didn't come up (${reply ? "no DHCP lease" : "no answer"})`);
+  }
 }
 
 if (plan.mode === "state") {
@@ -166,4 +248,4 @@ emulator.add_listener("serial0-output-byte", (byte) => {
 term.onData((data) => sendInput(utf8.encode(data)));
 
 // Handles for debugging from the console and for the end-to-end tests.
-Object.assign(window, { strata: { emulator, term, bootMode: plan.mode } });
+Object.assign(window, { strata: { emulator, term, bootMode: plan.mode, network } });
