@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { syncClock } from "../../src/guest";
+
+function setup(attempts?: number) {
+  const sent: string[] = [];
+  const timers: Array<{ cb: () => void; ms: number; cleared: boolean }> = [];
+  let now = 1_700_000_000_000;
+  const clock = syncClock({
+    send: (line) => sent.push(line),
+    now: () => now,
+    retryMs: 1000,
+    attempts,
+    setTimeout: (cb, ms) => timers.push({ cb, ms, cleared: false }) - 1,
+    clearTimeout: (i) => (timers[i as number].cleared = true),
+  });
+  const fire = () => {
+    now += 1000;
+    const t = timers.at(-1)!;
+    if (!t.cleared) t.cb();
+  };
+  const reply = (text: string) => [...new TextEncoder().encode(text)].forEach((b) => clock.push(b));
+  let result: boolean | undefined;
+  clock.done.then((r) => (result = r));
+  const settled = async () => {
+    await Promise.resolve();
+    return result;
+  };
+  return { clock, sent, timers, fire, reply, settled };
+}
+
+describe("syncClock", () => {
+  it("sends the current time straight away", () => {
+    const { sent } = setup();
+    expect(sent).toEqual(["1700000000.000\n"]);
+  });
+
+  it("resolves true on the guest's ok, and stops resending", async () => {
+    const { sent, timers, fire, reply, settled } = setup();
+    reply("ok 1700000000.000\r\n");
+    expect(await settled()).toBe(true);
+    expect(timers.at(-1)!.cleared).toBe(true);
+    fire();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("resends a fresh time until acknowledged", async () => {
+    const { sent, fire, reply, settled } = setup();
+    fire();
+    fire();
+    expect(sent).toEqual(["1700000000.000\n", "1700000001.000\n", "1700000002.000\n"]);
+    expect(await settled()).toBeUndefined();
+    reply("ok 1700000000.000\n");
+    expect(await settled()).toBe(true);
+  });
+
+  it("ignores other lines and partial acks", async () => {
+    const { reply, settled } = setup();
+    reply("okay\nnot ok\nok");
+    expect(await settled()).toBeUndefined();
+    reply("\n");
+    expect(await settled()).toBe(true);
+  });
+
+  it("gives up after the last attempt", async () => {
+    const { sent, fire, settled } = setup(3);
+    fire();
+    fire();
+    expect(await settled()).toBeUndefined();
+    fire();
+    expect(sent).toHaveLength(3);
+    expect(await settled()).toBe(false);
+  });
+});

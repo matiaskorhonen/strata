@@ -44,7 +44,7 @@ which runs, in order:
 | `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
 | `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
-| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's clock service is listening (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
+| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's clock service is listening and answering (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks and runs the Vite production build into `dist/`. |
 
 Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a
@@ -75,8 +75,8 @@ Above the first prompt, the page prints a short welcome: every Ruby in
 newest (its `checks.oneLiner`), and a note that the clock is in UTC. The page
 writes it to the terminal itself, then sends readline `M-1 C-l`, which redraws
 the prompt on the next line without clearing the screen. After a restore it
-does this as soon as the state is loaded; on a cold boot, when the first prompt
-arrives.
+does this once the guest has set its clock (see below); on a cold boot, when
+the first prompt arrives.
 
 ### The guest's clock
 
@@ -90,11 +90,21 @@ The guest runs in UTC, with its clock set from the browser's:
   guest), and the page writes `Date.now()` to it, as Unix seconds on one line,
   as soon as the state is loaded. A systemd service in the guest,
   `strata-clock` (`images/debian/clock/`), reads lines from `/dev/ttyS1` with
-  echo off and runs `date -s` with each. Nothing is typed into the shell.
+  echo off, runs `date -s` with each and answers `ok <seconds>` on the same
+  port. Nothing is typed into the shell.
+
+The page holds the welcome, the prompt and anything typed until that answer
+arrives (`syncClock()` in `src/guest.ts`), sending the time again every second
+until it does, and gives up after ten tries. Without the wait, the first
+command could run before the clock was set: `date` itself may have to come
+over 9p, and on a slow network a `date +%s` typed at the prompt could beat the
+service's `date -s` to it.
 
 The service has to be waiting on the port when the state is saved, so
-`build-state.mjs` checks it before saving: it sends 2000-01-01, waits for
-`date` to say 2000, then sends the current time.
+`build-state.mjs` checks it before saving: it sends 2000-01-01, waits for the
+answer and for `date` to say 2000, then sends the current time. It drops the
+page cache before this rather than after, so `date` is already in the guest's
+memory after a restore.
 
 ### Typing straight after Enter
 
@@ -132,7 +142,8 @@ runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
 They need the guest image built first. They load the page, check that it
 reaches the shell prompt from the saved state without printing any kernel boot
 messages, that the welcome names every version in `rubies/versions.json`, that
-the guest's `date +%s` is within 5 seconds of the browser's clock, and that
+the guest's `date +%s` is within 5 seconds of the browser's clock (also with
+every 9p file delayed by 1.5 s, in `clock.spec.ts`), and that
 `uname -m` prints `i686`, and exercise line editing and Ctrl-C. The Ruby tests
 run each version in `rubies/versions.json` with `-e`, with a script typed on
 stdin and ended with Ctrl-D, and interrupt a busy loop with Ctrl-C, using the
