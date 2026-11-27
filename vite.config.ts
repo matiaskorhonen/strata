@@ -51,10 +51,30 @@ function rubiesHtml(): Plugin {
   };
 }
 
+/**
+ * libv86.mjs reaches for fs, crypto and perf_hooks only once it has detected
+ * Node, so in the browser those imports never run. Resolving them to an empty
+ * module keeps Vite from warning about (and emitting stubs for) each one.
+ */
+function v86NodeBuiltins(): Plugin {
+  const builtins = new Set(["fs", "crypto", "perf_hooks", "node:crypto", "node:fs/promises"]);
+  const empty = "\0strata:v86-node-builtin";
+  return {
+    name: "strata:v86-node-builtins",
+    enforce: "pre",
+    resolveId(id, importer) {
+      if (builtins.has(id) && importer?.includes("/node_modules/v86/")) return empty;
+    },
+    load(id) {
+      if (id === empty) return "export default {};";
+    },
+  };
+}
+
 export default defineConfig({
   // Relative asset URLs so dist/ can be served from any path.
   base: "./",
-  plugins: [figletHtml(), rubiesHtml()],
+  plugins: [figletHtml(), rubiesHtml(), v86NodeBuiltins()],
   build: {
     target: "es2022",
     // public/ (BIOS images and the guest's 9p store) is copied verbatim.
