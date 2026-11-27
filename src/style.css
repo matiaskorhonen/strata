@@ -41,3 +41,13 @@ body {
 #turnstile-widget:not(:empty) + #network-status:not(:empty) {
   margin-top: 8px;
 }
+
+/* Fade to and from the home page (home.css opts in the same way). */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition-group(root) {
+    animation-duration: 0.2s;
+  }
+}

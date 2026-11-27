@@ -143,3 +143,15 @@ a {
 .output {
   color: var(--foreground2);
 }
+
+/* Fade between this page and the VM's, which share a background, so going
+   to the VM reads as the screen clearing rather than a page load. The VM
+   page (style.css) opts in too; both must. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition-group(root) {
+    animation-duration: 0.2s;
+  }
+}
