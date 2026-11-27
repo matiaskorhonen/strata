@@ -27,7 +27,7 @@ test.beforeAll(async ({ browser }) => {
     const body = await res.body().catch(() => null);
     if (body) fetched.set(res.url(), body.length);
   });
-  await page.goto("/");
+  await page.goto("/vm/");
   await waitForPromptLine(page, 60_000);
   await countAcceptedLines(page);
   await page.locator("#terminal").click();

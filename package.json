@@ -23,12 +23,14 @@
   },
   "dependencies": {
     "@fontsource/monaspace-neon": "5.3.0",
+    "@webtui/css": "0.1.10",
     "ghostty-web": "0.4.0",
     "v86": "0.5.476"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@types/node": "^24.19.2",
+    "figlet": "1.13.0",
     "typescript": "7.0.2",
     "vite": "8.3.8",
     "vitest": "5.1.2",

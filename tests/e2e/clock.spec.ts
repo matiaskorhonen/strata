@@ -10,7 +10,7 @@ test("the clock is set before the first command, even on a slow network", async 
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
   });
-  await page.goto("/");
+  await page.goto("/vm/");
   await waitForPromptLine(page, 60_000);
   await page.locator("#terminal").click();
   await expectGuestClock(page);

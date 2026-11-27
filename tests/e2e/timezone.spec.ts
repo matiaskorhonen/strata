@@ -10,7 +10,7 @@ for (const timezoneId of ["Asia/Kolkata", "America/New_York"]) {
     test.use({ timezoneId });
 
     test("the guest's date and every Ruby show the browser's local time", async ({ page }) => {
-      await page.goto("/");
+      await page.goto("/vm/");
       await waitForPromptLine(page, 60_000);
       await page.locator("#terminal").click();
 
@@ -53,7 +53,7 @@ test.describe("with a zone name the guest doesn't know", () => {
 
     test("uses the matching Etc/GMT zone", async ({ page }) => {
       await page.addInitScript(reportUnknownZone);
-      await page.goto("/");
+      await page.goto("/vm/");
       await waitForPromptLine(page, 60_000);
       expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(UNKNOWN_ZONE);
       await page.locator("#terminal").click();
@@ -69,7 +69,7 @@ test.describe("with a zone name the guest doesn't know", () => {
 
     test("stays in UTC", async ({ page }) => {
       await page.addInitScript(reportUnknownZone);
-      await page.goto("/");
+      await page.goto("/vm/");
       await waitForPromptLine(page, 60_000);
       await page.locator("#terminal").click();
       expect(await firstLineOf(page, "date +%z")).toBe("+0000");
