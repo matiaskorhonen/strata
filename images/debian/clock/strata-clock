@@ -4,13 +4,19 @@
 # /dev/ttyS1) as Unix seconds, one line at a time. The kernel only reads the
 # hardware clock at boot, so without this a restored guest would keep the time
 # the state was saved at.
+#
+# Each time it sets the clock, it answers "ok <seconds>" on the same port. The
+# page waits for that before it lets anything be typed, since `date` may have
+# to come over 9p first and the user's first command could beat it.
 set -eu
-exec </dev/ttyS1
+exec </dev/ttyS1 >/dev/ttyS1
 # Canonical mode, so read gets whole lines; no echo back to the page.
 stty -echo -icrnl icanon
 while read -r t; do
     case $t in
         '' | *[!0-9.]*) continue ;;
     esac
-    date -u -s "@$t" >/dev/null || true
+    if date -u -s "@$t" >/dev/null; then
+        echo "ok $t"
+    fi
 done

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { constants, zstdCompress } from "node:zlib";
 import { promisify } from "node:util";
 import { V86 } from "v86";
-import { CLOCK_SERIAL, clockLine, endsWithPrompt, guests, stripEscapes, v86MachineOptions } from "../src/guest.ts";
+import { CLOCK_SERIAL, endsWithPrompt, guests, stripEscapes, syncClock, v86MachineOptions } from "../src/guest.ts";
 import { STATE_MANIFEST_VERSION, sha256Hex } from "../src/state.ts";
 
 const BOOT_TIMEOUT_MS = 15 * 60_000;
@@ -92,9 +92,21 @@ async function run(command) {
   return lines.slice(1, -1).join("\n");
 }
 
-/** Writes a time to the guest's strata-clock service, as the page does after a restore. */
-function sendClock(ms) {
-  emulator.serial_send_bytes(CLOCK_SERIAL, new TextEncoder().encode(clockLine(ms)));
+/**
+ * Sets the guest's clock through its strata-clock service, as the page does
+ * after a restore, and resolves to whether the service acknowledged it.
+ */
+async function setClock(ms) {
+  const clock = syncClock({
+    send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, new TextEncoder().encode(line)),
+    now: () => ms ?? Date.now(),
+    retryMs: 500,
+    attempts: 20,
+  });
+  emulator.add_listener("serial1-output-byte", clock.push);
+  const acked = await clock.done;
+  emulator.remove_listener("serial1-output-byte", clock.push);
+  return acked;
 }
 
 const timeout = setTimeout(() => {
@@ -111,27 +123,26 @@ console.log(`Shell prompt after ${((Date.now() - start) / 1000).toFixed(1)} s`);
 // console.
 await run("systemctl is-system-running --wait >/dev/null; dmesg -n 1");
 
+// Drop the page cache so the state is smaller. Do it before setting the
+// clock, so that `date` and what it loads stay cached: after a restore the
+// page holds the prompt until strata-clock has set the clock, and loading
+// `date` over 9p first would make that wait longer.
+await run("sync; echo 3 >/proc/sys/vm/drop_caches");
+
 // The page sets the clock after a restore by writing to the second serial
 // port, so the clock service must be reading it when the state is saved. Set
 // a time that can't be the current one, check it took, and set it back.
-const CLOCK_PROBE_MS = Date.UTC(2000, 0, 1);
-for (let attempt = 1; ; attempt++) {
-  sendClock(CLOCK_PROBE_MS);
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const year = (await run("date -u +%Y")).trim();
-  if (year === "2000") break;
-  if (attempt === 20) {
-    console.error(`strata-clock did not set the clock (guest year ${JSON.stringify(year)}); its status:`);
-    console.error(await run("systemctl status --no-pager strata-clock"));
-    process.exit(1);
-  }
-}
-sendClock(Date.now());
-await new Promise((resolve) => setTimeout(resolve, 500));
+const clockFailed = async (why) => {
+  console.error(`strata-clock ${why}; its status:`);
+  console.error(await run("systemctl status --no-pager strata-clock"));
+  process.exit(1);
+};
+if (!(await setClock(Date.UTC(2000, 0, 1)))) await clockFailed("did not acknowledge the time");
+const year = (await run("date -u +%Y")).trim();
+if (year !== "2000") await clockFailed(`acknowledged but did not set the clock (guest year ${JSON.stringify(year)})`);
+if (!(await setClock())) await clockFailed("did not acknowledge the time");
 console.log(`strata-clock is running; guest time ${(await run("date -u +%FT%TZ")).trim()}`);
 
-// Drop the page cache so the state is smaller.
-await run("sync; echo 3 >/proc/sys/vm/drop_caches");
 await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 clearTimeout(timeout);
 

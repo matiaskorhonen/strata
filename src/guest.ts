@@ -58,10 +58,81 @@ export const CLOCK_SERIAL = 1;
 /**
  * The line to write to the clock port to set the guest's clock to `ms` (Unix
  * milliseconds). The guest's strata-clock service reads Unix seconds, one per
- * line, and runs `date -s` with each.
+ * line, runs `date -s` with each and answers `ok <seconds>`; see syncClock().
  */
 export function clockLine(ms: number): string {
   return `${(ms / 1000).toFixed(3)}\n`;
+}
+
+export interface ClockSyncOptions {
+  /** Writes a line to the guest's clock port. */
+  send(line: string): void;
+  /** The time to send, in Unix milliseconds; read again for every attempt. */
+  now(): number;
+  /** How long to wait for an acknowledgement before sending again. */
+  retryMs?: number;
+  /** How many lines to send before giving up. */
+  attempts?: number;
+  setTimeout?: (cb: () => void, ms: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
+}
+
+export interface ClockSync {
+  /** Feed every byte the guest writes to the clock port. */
+  push(byte: number): void;
+  /** True once the guest has acknowledged a time, false if it never did. */
+  done: Promise<boolean>;
+}
+
+/**
+ * Sets the guest's clock over its clock port and waits for strata-clock to
+ * say so: it answers each time it sets with `ok <seconds>`. Until then, sends
+ * the current time again every `retryMs`, in case a line was lost. Setting the
+ * clock can take a while after a restore, since the guest may have to load
+ * `date` over 9p first, so callers should hold anything that reads the clock
+ * (like the user's first command) until `done`.
+ */
+export function syncClock({
+  send,
+  now,
+  retryMs = 1000,
+  attempts = 10,
+  setTimeout: set = (cb, ms) => globalThis.setTimeout(cb, ms),
+  clearTimeout: clear = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+}: ClockSyncOptions): ClockSync {
+  let resolve!: (acked: boolean) => void;
+  const done = new Promise<boolean>((r) => (resolve = r));
+  let settled = false;
+  let timer: unknown;
+  let sent = 0;
+  let line = "";
+
+  const finish = (acked: boolean) => {
+    if (settled) return;
+    settled = true;
+    clear(timer);
+    resolve(acked);
+  };
+  const attempt = () => {
+    if (sent === attempts) return finish(false);
+    sent++;
+    send(clockLine(now()));
+    timer = set(attempt, retryMs);
+  };
+
+  attempt();
+  return {
+    push(byte) {
+      if (settled) return;
+      if (byte !== 0x0a) {
+        line = (line + String.fromCharCode(byte)).slice(-64);
+        return;
+      }
+      if (/^ok\b/.test(line.replace(/\r$/, ""))) finish(true);
+      line = "";
+    },
+    done,
+  };
 }
 
 // OSC (window title) and CSI (color, cursor) escapes.
