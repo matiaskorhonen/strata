@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { syncClock } from "../../src/guest";
 
-function setup(attempts?: number, timezone?: string, utcOffsetMinutes?: number) {
+function setup(attempts?: number, timezone?: string, utcOffsetMinutes?: number, maxLagMs?: number) {
   const sent: string[] = [];
   const timers: Array<{ cb: () => void; ms: number; cleared: boolean }> = [];
   let now = 1_700_000_000_000;
@@ -12,6 +12,7 @@ function setup(attempts?: number, timezone?: string, utcOffsetMinutes?: number) 
     attempts,
     timezone,
     utcOffsetMinutes,
+    maxLagMs,
     setTimeout: (cb, ms) => timers.push({ cb, ms, cleared: false }) - 1,
     clearTimeout: (i) => (timers[i as number].cleared = true),
   });
@@ -20,6 +21,7 @@ function setup(attempts?: number, timezone?: string, utcOffsetMinutes?: number) 
     const t = timers.at(-1)!;
     if (!t.cleared) t.cb();
   };
+  const wait = (ms: number) => (now += ms);
   const reply = (text: string) => [...new TextEncoder().encode(text)].forEach((b) => clock.push(b));
   let result: boolean | undefined;
   clock.done.then((r) => (result = r));
@@ -27,7 +29,7 @@ function setup(attempts?: number, timezone?: string, utcOffsetMinutes?: number) 
     await Promise.resolve();
     return result;
   };
-  return { clock, sent, timers, fire, reply, settled };
+  return { clock, sent, timers, fire, wait, reply, settled };
 }
 
 describe("syncClock", () => {
@@ -51,7 +53,54 @@ describe("syncClock", () => {
     fire();
     expect(sent).toEqual(["1700000000.000\n", "1700000001.000\n", "1700000002.000\n"]);
     expect(await settled()).toBeUndefined();
+    // Older lines' answers: the last line is still to be applied.
+    reply("ok 1700000000.000\nok 1700000001.000\n");
+    expect(await settled()).toBeUndefined();
+    reply("ok 1700000002.000\n");
+    expect(await settled()).toBe(true);
+  });
+
+  it("stops resending on a timer once the guest has answered an earlier line", async () => {
+    const { sent, timers, fire, reply, settled } = setup();
+    fire();
     reply("ok 1700000000.000\n");
+    // Only the timeout for the last line's answer is left.
+    expect(timers.at(-1)!.ms).toBe(10_000);
+    expect(sent).toHaveLength(2);
+    reply("ok 1700000001.000\n");
+    expect(await settled()).toBe(true);
+  });
+
+  it("settles for an earlier answer if the last line's never comes", async () => {
+    const { timers, fire, reply, settled } = setup();
+    fire();
+    reply("ok 1700000000.000\n");
+    timers.at(-1)!.cb();
+    expect(await settled()).toBe(true);
+  });
+
+  it("resends the time alone, at once, when the answer is later than maxLagMs", async () => {
+    const { sent, timers, wait, reply, settled } = setup(undefined, "UTC", undefined, 1000);
+    wait(800);
+    expect(sent).toEqual(["tz UTC\n", "1700000000.000\n"]);
+    wait(2000);
+    reply("tz ok UTC\nok 1700000000.000\n");
+    expect(await settled()).toBeUndefined();
+    expect(sent).toEqual(["tz UTC\n", "1700000000.000\n", "1700000002.800\n"]);
+    expect(timers[0].cleared).toBe(true);
+    wait(300);
+    reply("ok 1700000002.800\n");
+    expect(await settled()).toBe(true);
+  });
+
+  it("takes a late answer once the attempts run out", async () => {
+    const { sent, wait, reply, settled } = setup(2, undefined, undefined, 1000);
+    wait(5000);
+    reply("ok 1700000000.000\n");
+    wait(5000);
+    expect(await settled()).toBeUndefined();
+    reply("ok 1700000005.000\n");
+    expect(sent).toHaveLength(2);
     expect(await settled()).toBe(true);
   });
 

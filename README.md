@@ -124,6 +124,20 @@ first command could run before the clock was set: `date` itself may have to
 come over 9p, and on a slow network a `date +%s` typed at the prompt could beat
 the service's `date -s` to it.
 
+The guest sets its clock to the time on the line when it gets to it, so a late
+`ok` means a slow clock: on a slow machine the first `ok` after a restore can
+come several seconds after the line was sent, while `ln` and `date` load. And
+a slow guest builds up a queue of the page's resends, each one applied in
+turn, each further behind. If the page let typing through on the first `ok`,
+the lines still queued would then set the clock back. So once the guest has
+answered anything, the page stops resending on a timer and waits for the `ok`
+to the last line it sent. If that comes more than 2 s after the time on it
+(`maxLagMs`), it sends the time again at once (the programs are loaded by
+then, so this one is quick), up to the same ten lines in all. If no `ok` comes
+for ten seconds, it settles for the last one it got. Under 12x CPU throttling
+in Chromium, this keeps the guest within about a second of the browser, where
+the first `ok` had left it 8 to 20 s slow.
+
 Zone names are checked at both ends, and anything else on the port is
 ignored, so a bad line never stops the ones after it from being applied:
 

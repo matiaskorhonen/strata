@@ -186,6 +186,8 @@ async function setClockThenWelcome(beforeWelcome?: () => void) {
     now: () => Date.now(),
     timezone,
     utcOffsetMinutes: browserUtcOffsetMinutes(),
+    // The guest's clock ends up about as slow as the acknowledgement was late.
+    maxLagMs: 2000,
   });
   emulator.add_listener("serial1-output-byte", clock.push);
   if (!(await clock.done)) console.warn(`strata: the guest did not acknowledge the clock (zone ${timezone ?? "none"})`);

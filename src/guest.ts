@@ -218,8 +218,24 @@ export interface ClockSyncOptions {
    * guest to fall back on when it doesn't know the zone (see timezoneLine()).
    */
   utcOffsetMinutes?: number;
-  /** How long to wait for an acknowledgement before sending again. */
+  /**
+   * Until the guest first answers, how long to wait before sending again, in
+   * case it isn't listening yet. After that, nothing is resent on a timer
+   * (see syncClock()), and if no more answers come for `retryMs * attempts`,
+   * the last one counts even if it was for an earlier line.
+   */
   retryMs?: number;
+  /**
+   * The most the answer to a time line may lag the time on it, by now(), for
+   * it to count. The guest sets its clock to the time on the line when it gets
+   * round to it, which after a restore can be seconds later (it may first have
+   * to load `ln` and `date` over 9p), leaving it that far slow. A late answer
+   * still means the guest is listening and has the zone, so the time alone is
+   * sent again at once, and with those programs loaded, that one is quick. If
+   * no answer is quick enough, a late one counts once the attempts run out.
+   * Omit to take the first answer to the last line, however late.
+   */
+  maxLagMs?: number;
   /** How many lines to send before giving up. */
   attempts?: number;
   setTimeout?: (cb: () => void, ms: number) => unknown;
@@ -236,11 +252,20 @@ export interface ClockSync {
 /**
  * Sets the guest's clock (and, with `timezone`, its zone) over its clock port
  * and waits for strata-clock to say so: it answers each time it sets the clock
- * with `ok <seconds>`. Until then, sends
- * the current time again every `retryMs`, in case a line was lost. Setting the
- * clock can take a while after a restore, since the guest may have to load
- * `date` over 9p first, so callers should hold anything that reads the clock
- * (like the user's first command) until `done`.
+ * with `ok <seconds>`.
+ *
+ * Until the guest first answers, sends the current time again every
+ * `retryMs`, since on a cold boot the service may not be listening yet. The
+ * guest applies every line it gets, in order, and a slow guest may have
+ * several queued, so only the answer to the last line sent counts: an earlier
+ * line applied after it would set the clock back. Once the guest has
+ * answered, nothing more is sent on a timer, so the queue only shrinks, and
+ * with `maxLagMs` a fresh time is sent whenever the last line's answer comes
+ * too late.
+ *
+ * Setting the clock can take a while after a restore, since the guest may have
+ * to load `date` over 9p first, so callers should hold anything that reads the
+ * clock (like the user's first command) until `done`.
  */
 export function syncClock({
   send,
@@ -249,6 +274,7 @@ export function syncClock({
   utcOffsetMinutes,
   retryMs = 1000,
   attempts = 10,
+  maxLagMs = Infinity,
   setTimeout: set = (cb, ms) => globalThis.setTimeout(cb, ms),
   clearTimeout: clear = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
 }: ClockSyncOptions): ClockSync {
@@ -258,19 +284,35 @@ export function syncClock({
   let timer: unknown;
   let sent = 0;
   let line = "";
+  // The last time line sent, as sent and as a number, and whether the guest
+  // has answered any time line yet (and so has applied the zone).
+  let lastLine = "";
+  let lastMs = 0;
+  let acked = false;
 
-  const finish = (acked: boolean) => {
+  const setTimer = (cb: () => void, ms: number) => {
+    if (timer !== undefined) clear(timer);
+    timer = set(cb, ms);
+  };
+  const finish = (ok: boolean) => {
     if (settled) return;
     settled = true;
-    clear(timer);
-    resolve(acked);
+    if (timer !== undefined) clear(timer);
+    resolve(ok);
   };
+  // Once the guest answers, settle for that if nothing more comes for a while.
+  const awaitLast = () => setTimer(() => finish(true), retryMs * attempts);
   const attempt = () => {
-    if (sent === attempts) return finish(false);
+    if (sent === attempts) return finish(acked);
     sent++;
-    if (timezone !== undefined || utcOffsetMinutes !== undefined) send(timezoneLine(timezone, utcOffsetMinutes));
-    send(clockLine(now()));
-    timer = set(attempt, retryMs);
+    if (!acked && (timezone !== undefined || utcOffsetMinutes !== undefined)) {
+      send(timezoneLine(timezone, utcOffsetMinutes));
+    }
+    lastMs = now();
+    lastLine = clockLine(lastMs);
+    send(lastLine);
+    if (acked) awaitLast();
+    else setTimer(attempt, retryMs);
   };
 
   attempt();
@@ -281,8 +323,15 @@ export function syncClock({
         line = (line + String.fromCharCode(byte)).slice(-64);
         return;
       }
-      if (/^ok\b/.test(line.replace(/\r$/, ""))) finish(true);
+      const ok = /^ok\b ?(.*)$/.exec(line.replace(/\r$/, ""));
       line = "";
+      if (!ok) return;
+      acked = true;
+      awaitLast();
+      // An earlier line's answer: the last one is still queued.
+      if (ok[1] && `${ok[1]}\n` !== lastLine) return;
+      if (now() - lastMs <= maxLagMs || sent === attempts) finish(true);
+      else attempt();
     },
     done,
   };
