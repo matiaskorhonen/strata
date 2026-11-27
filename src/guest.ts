@@ -64,11 +64,76 @@ export function clockLine(ms: number): string {
   return `${(ms / 1000).toFixed(3)}\n`;
 }
 
+/**
+ * What an IANA zone name may look like on the clock port: letters, digits and
+ * `_+-` in `/`-separated parts. No dots, so no `..`, and no leading `/`, so
+ * the guest can only ever look below its zoneinfo directory. strata-clock
+ * checks the same, and that the zone file exists.
+ */
+const ZONE_NAME = /^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/;
+
+/** The zone sent when the browser reports none, or one that can't be a zone name. */
+export const FALLBACK_TIMEZONE = "UTC";
+
+/** The browser's IANA time zone (e.g. `Europe/Helsinki`), or undefined if it reports none. */
+export function browserTimezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The browser's current offset from UTC, in minutes east (+330 in Kolkata). */
+export function browserUtcOffsetMinutes(date = new Date()): number {
+  return -date.getTimezoneOffset();
+}
+
+/** `minutes` east of UTC as `date +%z` prints it: +0530, -0300, +0000. */
+export function formatUtcOffset(minutes: number): string {
+  const abs = Math.abs(Math.trunc(minutes));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`;
+}
+
+/**
+ * The line to write to the clock port to put the guest in time zone `zone`,
+ * e.g. `tz Europe/Helsinki`, or with the browser's current UTC offset,
+ * `tz Europe/Helsinki +0200`.
+ *
+ * strata-clock uses the zone if it has its zone file. If not, and the offset
+ * is a whole number of hours, it uses the matching fixed-offset `Etc/GMT±N`
+ * zone (no DST); failing that, UTC. It answers `tz ok <zone it used>`, or
+ * `tz unknown` for UTC as a fallback.
+ *
+ * Anything that isn't a plausible zone name is sent as `-`, so only the
+ * offset counts, or as UTC when there is no offset either.
+ */
+export function timezoneLine(zone: string | undefined, utcOffsetMinutes?: number): string {
+  const valid = zone && zone.length <= 64 && ZONE_NAME.test(zone);
+  if (utcOffsetMinutes === undefined || !Number.isFinite(utcOffsetMinutes)) {
+    return `tz ${valid ? zone : FALLBACK_TIMEZONE}\n`;
+  }
+  return `tz ${valid ? zone : "-"} ${formatUtcOffset(utcOffsetMinutes)}\n`;
+}
+
 export interface ClockSyncOptions {
   /** Writes a line to the guest's clock port. */
   send(line: string): void;
   /** The time to send, in Unix milliseconds; read again for every attempt. */
   now(): number;
+  /**
+   * The IANA zone to put the guest in, sent before the time on every attempt
+   * (see timezoneLine()). The guest handles lines in order, so the time's
+   * acknowledgement means the zone has been applied too. Omit to leave the
+   * guest's zone alone.
+   */
+  timezone?: string;
+  /**
+   * The browser's offset from UTC in minutes east, sent with the zone for the
+   * guest to fall back on when it doesn't know the zone (see timezoneLine()).
+   */
+  utcOffsetMinutes?: number;
   /** How long to wait for an acknowledgement before sending again. */
   retryMs?: number;
   /** How many lines to send before giving up. */
@@ -85,8 +150,9 @@ export interface ClockSync {
 }
 
 /**
- * Sets the guest's clock over its clock port and waits for strata-clock to
- * say so: it answers each time it sets with `ok <seconds>`. Until then, sends
+ * Sets the guest's clock (and, with `timezone`, its zone) over its clock port
+ * and waits for strata-clock to say so: it answers each time it sets the clock
+ * with `ok <seconds>`. Until then, sends
  * the current time again every `retryMs`, in case a line was lost. Setting the
  * clock can take a while after a restore, since the guest may have to load
  * `date` over 9p first, so callers should hold anything that reads the clock
@@ -95,6 +161,8 @@ export interface ClockSync {
 export function syncClock({
   send,
   now,
+  timezone,
+  utcOffsetMinutes,
   retryMs = 1000,
   attempts = 10,
   setTimeout: set = (cb, ms) => globalThis.setTimeout(cb, ms),
@@ -116,6 +184,7 @@ export function syncClock({
   const attempt = () => {
     if (sent === attempts) return finish(false);
     sent++;
+    if (timezone !== undefined || utcOffsetMinutes !== undefined) send(timezoneLine(timezone, utcOffsetMinutes));
     send(clockLine(now()));
     timer = set(attempt, retryMs);
   };

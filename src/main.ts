@@ -8,7 +8,15 @@ import v86WasmUrl from "v86/build/v86.wasm?url";
 import { version as v86Version } from "v86/package.json";
 import versions from "../rubies/versions.json";
 import { planBoot } from "./boot";
-import { CLOCK_SERIAL, debian, endsWithPrompt, syncClock, v86MachineOptions } from "./guest";
+import {
+  browserTimezone,
+  browserUtcOffsetMinutes,
+  CLOCK_SERIAL,
+  debian,
+  endsWithPrompt,
+  syncClock,
+  v86MachineOptions,
+} from "./guest";
 import { welcomeText } from "./rubies";
 import { SerialBatcher } from "./serial-batcher";
 import "./style.css";
@@ -84,8 +92,8 @@ function showWelcome() {
   emulator.serial0_send(REDRAW_PROMPT);
 }
 
-// After a restore, keystrokes typed before the clock is set, sent once it is.
-let heldInput: Uint8Array[] | undefined = plan.mode === "state" ? [] : undefined;
+// Keystrokes typed before the guest's clock and zone are set, sent once they are.
+let heldInput: Uint8Array[] | undefined = [];
 function sendInput(bytes: Uint8Array) {
   if (heldInput) heldInput.push(bytes);
   else emulator.serial_send_bytes(0, bytes);
@@ -96,26 +104,37 @@ function releaseInput() {
   for (const bytes of held) emulator.serial_send_bytes(0, bytes);
 }
 
+/**
+ * Sets the guest's clock and time zone from the browser's through its
+ * strata-clock service, which acknowledges them, then shows the welcome and
+ * lets typing through. Until then the first command could still see the
+ * build's time, or UTC.
+ */
+async function setClockThenWelcome(beforeWelcome?: () => void) {
+  // With the offset too, for a zone the browser names but the guest doesn't know.
+  const timezone = browserTimezone();
+  const clock = syncClock({
+    send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, utf8.encode(line)),
+    now: () => Date.now(),
+    timezone,
+    utcOffsetMinutes: browserUtcOffsetMinutes(),
+  });
+  emulator.add_listener("serial1-output-byte", clock.push);
+  if (!(await clock.done)) console.warn(`strata: the guest did not acknowledge the clock (zone ${timezone ?? "none"})`);
+  emulator.remove_listener("serial1-output-byte", clock.push);
+  beforeWelcome?.();
+  showWelcome();
+  releaseInput();
+}
+
 if (plan.mode === "state") {
-  emulator.add_listener("emulator-loaded", async () => {
+  emulator.add_listener("emulator-loaded", () => {
     // The kernel only reads the hardware clock at boot, so the restored guest
-    // still has the time the state was saved at. Its strata-clock service sets
-    // the clock from what arrives on the second serial port and acknowledges
-    // it. Hold the prompt and any typing until it has, or the first command
-    // can still see the build's time. (A cold boot gets the time from v86's
-    // RTC, which starts at the host's time.)
-    const clock = syncClock({
-      send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, utf8.encode(line)),
-      now: () => Date.now(),
-    });
-    emulator.add_listener("serial1-output-byte", clock.push);
-    if (!(await clock.done)) console.warn("strata: the guest did not acknowledge the clock");
-    emulator.remove_listener("serial1-output-byte", clock.push);
-    // The restored shell is sitting at a prompt that was printed during the
-    // build, so the only thing on screen is the "Restoring" line. Clear it.
-    term.write("\x1b[H\x1b[2J");
-    showWelcome();
-    releaseInput();
+    // still has the time the state was saved at, and the state is saved in
+    // UTC. The restored shell is sitting at a prompt that was printed during
+    // the build, so the only thing on screen is the "Restoring" line; clear it
+    // once the clock is set.
+    void setClockThenWelcome(() => term.write("\x1b[H\x1b[2J"));
   });
 }
 
@@ -124,14 +143,17 @@ let tail = "";
 emulator.add_listener("serial0-output-byte", (byte) => {
   batcher.push(byte);
   if (!awaitingPrompt) return;
-  // On a cold boot, show the welcome when the first prompt arrives: put the
-  // prompt on screen, erase it, and have readline draw it again below.
+  // On a cold boot, the clock comes from v86's RTC, but the zone is the
+  // image's (UTC). Set both once the first prompt arrives, by which time
+  // strata-clock is reading its port (syncClock resends until it answers).
+  // Then show the welcome: erase the prompt and have readline draw it again
+  // below.
   tail = (tail + String.fromCharCode(byte)).slice(-256);
   if (endsWithPrompt(tail, guest)) {
     awaitingPrompt = false;
     batcher.flush();
     term.write("\r\x1b[2K");
-    showWelcome();
+    void setClockThenWelcome();
   }
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { syncClock } from "../../src/guest";
 
-function setup(attempts?: number) {
+function setup(attempts?: number, timezone?: string, utcOffsetMinutes?: number) {
   const sent: string[] = [];
   const timers: Array<{ cb: () => void; ms: number; cleared: boolean }> = [];
   let now = 1_700_000_000_000;
@@ -10,6 +10,8 @@ function setup(attempts?: number) {
     now: () => now,
     retryMs: 1000,
     attempts,
+    timezone,
+    utcOffsetMinutes,
     setTimeout: (cb, ms) => timers.push({ cb, ms, cleared: false }) - 1,
     clearTimeout: (i) => (timers[i as number].cleared = true),
   });
@@ -59,6 +61,32 @@ describe("syncClock", () => {
     expect(await settled()).toBeUndefined();
     reply("\n");
     expect(await settled()).toBe(true);
+  });
+
+  it("sends the zone before the time on every attempt", async () => {
+    const { sent, fire, reply, settled } = setup(undefined, "Asia/Kolkata");
+    fire();
+    expect(sent).toEqual([
+      "tz Asia/Kolkata\n",
+      "1700000000.000\n",
+      "tz Asia/Kolkata\n",
+      "1700000001.000\n",
+    ]);
+    // The zone's own answer isn't the time's acknowledgement.
+    reply("tz ok Asia/Kolkata\n");
+    expect(await settled()).toBeUndefined();
+    reply("ok 1700000001.000\n");
+    expect(await settled()).toBe(true);
+  });
+
+  it("sends UTC for a zone that can't be a zone name", () => {
+    const { sent } = setup(undefined, "../../etc/passwd");
+    expect(sent).toEqual(["tz UTC\n", "1700000000.000\n"]);
+  });
+
+  it("sends the offset with the zone, or on its own when there's no zone", () => {
+    expect(setup(undefined, "Asia/Kolkata", 330).sent[0]).toBe("tz Asia/Kolkata +0530\n");
+    expect(setup(undefined, undefined, 240).sent).toEqual(["tz - +0400\n", "1700000000.000\n"]);
   });
 
   it("gives up after the last attempt", async () => {

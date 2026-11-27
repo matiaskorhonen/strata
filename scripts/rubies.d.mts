@@ -16,6 +16,11 @@ export interface RubyChecks {
   /** Code for `-e` that never finishes, for the Ctrl-C test. */
   busyLoop: string;
   /**
+   * Code for `-e` that prints the UTC offset of `Time.now` like `date +%z`
+   * (e.g. `+0530`), for the time zone test.
+   */
+  localOffset: string;
+  /**
    * The exit status after Ctrl-C: 130 (killed by SIGINT) when omitted. Ruby 1.0
    * raises Interrupt instead, and exits with 1.
    */

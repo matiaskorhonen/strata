@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { clockLine, debian, endsWithPrompt, guestUrls, v86MachineOptions } from "../../src/guest";
+import {
+  browserTimezone,
+  browserUtcOffsetMinutes,
+  clockLine,
+  debian,
+  endsWithPrompt,
+  formatUtcOffset,
+  guestUrls,
+  timezoneLine,
+  v86MachineOptions,
+} from "../../src/guest";
 
 describe("guestUrls", () => {
   it("points at the image's index, flat store and saved state under the base URL", () => {
@@ -53,5 +63,92 @@ describe("endsWithPrompt", () => {
     expect(endsWithPrompt(`uname -m\r\ni686\r\n${prompt}`, debian)).toBe(true);
     expect(endsWithPrompt(`${prompt}ls`, debian)).toBe(false);
     expect(endsWithPrompt("strata login: ", debian)).toBe(false);
+  });
+});
+
+describe("timezoneLine", () => {
+  it("sends IANA names as they are", () => {
+    expect(timezoneLine("Europe/Helsinki")).toBe("tz Europe/Helsinki\n");
+    expect(timezoneLine("America/Argentina/Buenos_Aires")).toBe("tz America/Argentina/Buenos_Aires\n");
+    expect(timezoneLine("Etc/GMT+5")).toBe("tz Etc/GMT+5\n");
+    expect(timezoneLine("America/Port-au-Prince")).toBe("tz America/Port-au-Prince\n");
+    expect(timezoneLine("UTC")).toBe("tz UTC\n");
+  });
+
+  it("falls back to UTC when the browser reports no zone", () => {
+    expect(timezoneLine(undefined)).toBe("tz UTC\n");
+    expect(timezoneLine("")).toBe("tz UTC\n");
+  });
+
+  it("falls back to UTC for anything that can't be a zone name", () => {
+    for (const odd of [
+      "../../etc/passwd",
+      "/etc/passwd",
+      "Europe/",
+      "Europe//Helsinki",
+      "Europe/../Helsinki",
+      "Europe/Helsinki\n1",
+      "Europe/Helsinki 1",
+      "Europe/Hel$inki",
+      "Europe/Helsinkí",
+      "A".repeat(65),
+    ]) {
+      expect(timezoneLine(odd), JSON.stringify(odd)).toBe("tz UTC\n");
+    }
+  });
+});
+
+describe("browserTimezone", () => {
+  it("reads the zone from Intl", () => {
+    expect(browserTimezone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it("is undefined when Intl throws or reports nothing", () => {
+    const original = Intl.DateTimeFormat;
+    try {
+      (Intl as any).DateTimeFormat = () => ({ resolvedOptions: () => ({ timeZone: undefined }) });
+      expect(browserTimezone()).toBeUndefined();
+      (Intl as any).DateTimeFormat = () => {
+        throw new RangeError("no");
+      };
+      expect(browserTimezone()).toBeUndefined();
+    } finally {
+      (Intl as any).DateTimeFormat = original;
+    }
+  });
+});
+
+describe("timezoneLine with an offset", () => {
+  it("adds the offset as date +%z prints it", () => {
+    expect(timezoneLine("Asia/Kolkata", 330)).toBe("tz Asia/Kolkata +0530\n");
+    expect(timezoneLine("America/St_Johns", -150)).toBe("tz America/St_Johns -0230\n");
+    expect(timezoneLine("UTC", 0)).toBe("tz UTC +0000\n");
+  });
+
+  it("sends - for a missing or odd zone, so the guest goes by the offset", () => {
+    expect(timezoneLine(undefined, 120)).toBe("tz - +0200\n");
+    expect(timezoneLine("../../etc/passwd", -300)).toBe("tz - -0500\n");
+  });
+
+  it("leaves out an offset that isn't a number", () => {
+    expect(timezoneLine("Asia/Kolkata", NaN)).toBe("tz Asia/Kolkata\n");
+    expect(timezoneLine(undefined, Infinity)).toBe("tz UTC\n");
+  });
+});
+
+describe("formatUtcOffset", () => {
+  it("formats minutes east of UTC", () => {
+    expect(formatUtcOffset(0)).toBe("+0000");
+    expect(formatUtcOffset(345)).toBe("+0545");
+    expect(formatUtcOffset(840)).toBe("+1400");
+    expect(formatUtcOffset(-720)).toBe("-1200");
+    expect(formatUtcOffset(-570)).toBe("-0930");
+  });
+});
+
+describe("browserUtcOffsetMinutes", () => {
+  it("is minutes east of UTC, the opposite sign to getTimezoneOffset()", () => {
+    const d = new Date(2026, 0, 1);
+    expect(browserUtcOffsetMinutes(d)).toBe(-d.getTimezoneOffset());
   });
 });

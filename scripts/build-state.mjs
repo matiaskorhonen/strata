@@ -93,13 +93,15 @@ async function run(command) {
 }
 
 /**
- * Sets the guest's clock through its strata-clock service, as the page does
- * after a restore, and resolves to whether the service acknowledged it.
+ * Sets the guest's clock (and zone, if given) through its strata-clock
+ * service, as the page does, and resolves to whether the service acknowledged
+ * it.
  */
-async function setClock(ms) {
+async function setClock(ms, timezone) {
   const clock = syncClock({
     send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, new TextEncoder().encode(line)),
     now: () => ms ?? Date.now(),
+    timezone,
     retryMs: 500,
     attempts: 20,
   });
@@ -140,8 +142,23 @@ const clockFailed = async (why) => {
 if (!(await setClock(Date.UTC(2000, 0, 1)))) await clockFailed("did not acknowledge the time");
 const year = (await run("date -u +%Y")).trim();
 if (year !== "2000") await clockFailed(`acknowledged but did not set the clock (guest year ${JSON.stringify(year)})`);
-if (!(await setClock())) await clockFailed("did not acknowledge the time");
-console.log(`strata-clock is running; guest time ${(await run("date -u +%FT%TZ")).trim()}`);
+
+// The same for the zone: a half-hour offset, then back to UTC so the state is
+// saved in UTC. Check it from a new process (`date`) and from the shell that
+// is already running (bash's printf %(...)T calls localtime()), since that
+// shell is the one the page gets. Doing this after dropping the page cache
+// also keeps `ln` and the UTC zone file in the guest's memory.
+const zoneIs = async (want) => {
+  const got = (await run("date +%z; printf '%(%z)T\\n' -1")).trim().split("\n");
+  if (got.length !== 2 || got.some((z) => z !== want)) {
+    await clockFailed(`did not set the zone (want ${want}; date and bash say ${JSON.stringify(got)})`);
+  }
+};
+if (!(await setClock(undefined, "Asia/Kolkata"))) await clockFailed("did not acknowledge the time");
+await zoneIs("+0530");
+if (!(await setClock(undefined, "UTC"))) await clockFailed("did not acknowledge the time");
+await zoneIs("+0000");
+console.log(`strata-clock is running; guest time ${(await run("date +%FT%T%z")).trim()}`);
 
 await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 clearTimeout(timeout);

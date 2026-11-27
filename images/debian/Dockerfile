@@ -10,8 +10,16 @@ RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
         linux-image-686 \
         systemd-sysv \
+        tzdata \
     && apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# Zone files for strata-clock, which sets the zone from the page's (see
+# clock/). tzdata leaves /etc/localtime at Etc/UTC, so the image and the saved
+# state stay in UTC. right/ (leap-second clocks, which make `date` run
+# seconds slow) is a second copy of every zone that nothing here uses.
+RUN rm -rf /usr/share/zoneinfo/right && \
+    test "$(readlink /etc/localtime)" = /usr/share/zoneinfo/Etc/UTC
 
 # Passwordless root, logged in automatically on the first serial port.
 RUN passwd -d root && \
