@@ -110,7 +110,7 @@ for (const { version, checks } of loadVersions()) {
     await page.keyboard.press("Control+c");
     await waitForPromptLine(page);
     expect((await screenLines(page)).join("\n")).not.toContain("\nnot-interrupted");
-    // Killed by SIGINT: 128 + 2.
-    expect(await exitStatus()).toBe("130");
+    // Killed by SIGINT (128 + 2), unless the version says otherwise.
+    expect(await exitStatus()).toBe(String(checks.interruptStatus ?? 130));
   });
 }
