@@ -192,10 +192,10 @@ uploaded as the `playwright-report` artifact.
 The site is deployed to [Cloudflare Workers static
 assets](https://developers.cloudflare.com/workers/static-assets/) as an
 assets-only Worker named `strata` (`wrangler.jsonc`): there is no Worker
-script, just the files in `dist/`. Until a custom domain is set up it is served
-at `https://strata.<account subdomain>.workers.dev/`; to use a custom domain,
-add it as a `routes` entry with `"custom_domain": true` in `wrangler.jsonc` and
-update `SITE_URL` (below).
+script, just the files in `dist/`. It lives at
+<https://strata.matias.workers.dev/>, on the Matias Korhonen Cloudflare
+account. To use a custom domain, add it as a `routes` entry with
+`"custom_domain": true` in `wrangler.jsonc` and update `SITE_URL` (below).
 
 Deploys only happen from CI, never from a laptop: every push to `main` whose
 `check` and `image` jobs pass runs the `deploy` job, which deploys exactly the
@@ -262,11 +262,11 @@ The `deploy` job runs in the `production` GitHub environment and reads:
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | Environment secret | A Cloudflare API token with the **Account → Workers Scripts → Edit** permission for the account (the "Edit Cloudflare Workers" template works; add **Zone → Workers Routes → Edit** for the zone if a custom domain is added). |
 | `CLOUDFLARE_ACCOUNT_ID` | Environment secret | The Cloudflare account ID. |
-| `SITE_URL` | Repository or environment variable | The live site's URL, such as `https://strata.<subdomain>.workers.dev/`, for the smoke checks and the environment link. |
+| `SITE_URL` | Repository or environment variable | The live site's URL, `https://strata.matias.workers.dev/`, for the smoke checks and the environment link. |
 
 To set it up: create the `production` environment under the repository's
 **Settings → Environments** (optionally limited to the `main` branch), add the
-two secrets to it, and set `SITE_URL` after the first deploy prints the URL.
+two secrets to it, and set `SITE_URL`.
 
 ## Historic Rubies
 
