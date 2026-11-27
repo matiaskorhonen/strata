@@ -59,7 +59,11 @@ test.use({ timezoneId: "Asia/Kolkata" });
 
 for (const c of cases) {
   test(`${c.name} falls back to a cold boot`, async ({ page }) => {
-    test.setTimeout(5 * 60_000);
+    // A cold boot in Chromium takes about two minutes on a typical CI runner,
+    // but runners vary: the same image has taken from 56 to 93 s to boot under
+    // Node in build-state.mjs, and over four minutes in the browser on the
+    // slowest. Leave room for that.
+    test.setTimeout(9 * 60_000);
     await c.setup(page);
     const stateRequests: string[] = [];
     page.on("request", (req) => {
@@ -71,7 +75,7 @@ for (const c of cases) {
     });
 
     await page.goto("/");
-    await waitForPromptLine(page, 4 * 60_000);
+    await waitForPromptLine(page, 7 * 60_000);
 
     expect(await bootMode(page)).toBe("cold");
     expect(warnings.join("\n")).toMatch(c.reason);
