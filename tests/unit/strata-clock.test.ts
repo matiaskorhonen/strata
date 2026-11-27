@@ -12,7 +12,8 @@ let root: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "strata-clock-"));
-  for (const zone of ["Etc/UTC", "UTC", "Asia/Kolkata", "America/New_York"]) {
+  const etc = ["Etc/GMT-14", "Etc/GMT-5", "Etc/GMT+3", "Etc/GMT+12", "Etc/GMT-10"];
+  for (const zone of ["Etc/UTC", "UTC", "Asia/Kolkata", "America/New_York", ...etc]) {
     const file = join(root, "usr/share/zoneinfo", zone);
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, "TZif");
@@ -95,5 +96,51 @@ describe("strata-clock", () => {
     ).toEqual(["tz unknown", "ok 1700000001", "tz ok Asia/Kolkata", "ok 1700000002"]);
     expect(dateCalls()).toEqual(["-u -s @1700000001", "-u -s @1700000002"]);
     expect(localtime()).toBe("/usr/share/zoneinfo/Asia/Kolkata");
+  });
+
+  describe("with the browser's UTC offset", () => {
+    it("prefers the named zone", () => {
+      expect(clock("tz Asia/Kolkata +0530")).toEqual(["tz ok Asia/Kolkata"]);
+      expect(localtime()).toBe("/usr/share/zoneinfo/Asia/Kolkata");
+    });
+
+    it("falls back to the Etc zone for a whole-hour offset, with the sign flipped", () => {
+      for (const [line, zone] of [
+        ["tz Mars/Olympus_Mons +0500", "Etc/GMT-5"],
+        ["tz - -0300", "Etc/GMT+3"],
+        ["tz - +1000", "Etc/GMT-10"],
+        ["tz - +1400", "Etc/GMT-14"],
+        ["tz - -1200", "Etc/GMT+12"],
+        ["tz - +0000", "Etc/UTC"],
+        ["tz - -0000", "Etc/UTC"],
+      ]) {
+        expect(clock(line), line).toEqual([`tz ok ${zone}`]);
+        expect(localtime(), line).toBe(`/usr/share/zoneinfo/${zone}`);
+        expect(timezone(), line).toBe(`${zone}\n`);
+      }
+    });
+
+    it("falls back to UTC when there's no Etc zone for the offset", () => {
+      for (const line of [
+        "tz - +0530", // no fractional-hour Etc zones
+        "tz - +0545",
+        "tz - +1500", // out of range
+        "tz - +0100", // in range, but not in this fixture
+        "tz - 0500",
+        "tz - +5",
+        "tz - +05:00",
+        "tz - +0500 extra",
+        "tz - ../../etc/passwd",
+        "tz ../../etc/passwd +0500x",
+      ]) {
+        expect(clock("tz Asia/Kolkata", line), line).toEqual(["tz ok Asia/Kolkata", "tz unknown"]);
+        expect(localtime(), line).toBe("/usr/share/zoneinfo/UTC");
+      }
+    });
+
+    it("never lets a bad name reach the zoneinfo directory, even with a good offset", () => {
+      expect(clock("tz ../../etc/passwd +0500")).toEqual(["tz ok Etc/GMT-5"]);
+      expect(localtime()).toBe("/usr/share/zoneinfo/Etc/GMT-5");
+    });
   });
 });

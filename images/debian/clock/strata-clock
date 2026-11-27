@@ -6,9 +6,15 @@
 #               "ok <seconds>". The kernel only reads the hardware clock at
 #               boot, so without this a restored guest would keep the time
 #               the state was saved at.
-#   tz <zone>   IANA zone, e.g. Europe/Helsinki. Points /etc/localtime at its
-#               zone file and answers "tz ok <zone>". An unknown or malformed
-#               name puts the guest in UTC and answers "tz unknown".
+#   tz <zone> [<offset>]
+#               IANA zone, e.g. Europe/Helsinki, and optionally the browser's
+#               current UTC offset as `date +%z` prints it, e.g. +0200. Points
+#               /etc/localtime at the zone's file and answers "tz ok <zone>".
+#               If there's no such zone (the page sends "-" when the browser
+#               names none), it uses the offset's fixed-offset Etc/GMT zone
+#               instead, which has no DST and exists only for whole hours
+#               from -1200 to +1400, and answers "tz ok Etc/GMT-2". Failing
+#               both, it puts the guest in UTC and answers "tz unknown".
 #
 # Anything else is ignored. The page sends the zone before the time and waits
 # for "ok" before it lets anything be typed, since `date` may have to come
@@ -31,6 +37,24 @@ valid_zone() {
     [ -f "$ROOT$ZONEINFO/$1" ] && [ -r "$ROOT$ZONEINFO/$1" ]
 }
 
+# Prints the Etc zone for UTC offset $1 (+HHMM or -HHMM), if it's a whole
+# number of hours. POSIX-style names have the sign the other way round: UTC+2
+# is Etc/GMT-2.
+offset_zone() {
+    case $1 in
+        [+-][0-9][0-9]00) ;;
+        *) return 1 ;;
+    esac
+    hours=${1#?}
+    hours=${hours%00}
+    hours=${hours#0}
+    case $1 in
+        ?0000) echo Etc/UTC ;;
+        +*) echo "Etc/GMT-$hours" ;;
+        -*) echo "Etc/GMT+$hours" ;;
+    esac
+}
+
 # The link is absolute in the guest, like the one tzdata makes.
 set_zone() {
     ln -sfn "$ZONEINFO/$1" "$ROOT/etc/localtime" && echo "$1" >"$ROOT/etc/timezone"
@@ -45,8 +69,17 @@ while IFS= read -r line; do
     case $line in
         'tz '*)
             zone=${line#tz }
+            offset=
+            case $zone in
+                *' '*)
+                    offset=${zone#* }
+                    zone=${zone%% *}
+                    ;;
+            esac
             if valid_zone "$zone" && set_zone "$zone"; then
                 echo "tz ok $zone"
+            elif etc=$(offset_zone "$offset") && valid_zone "$etc" && set_zone "$etc"; then
+                echo "tz ok $etc"
             else
                 set_zone UTC
                 # Not echoed back verbatim: it could be anything.

@@ -10,10 +10,10 @@ import versions from "../rubies/versions.json";
 import { planBoot } from "./boot";
 import {
   browserTimezone,
+  browserUtcOffsetMinutes,
   CLOCK_SERIAL,
   debian,
   endsWithPrompt,
-  FALLBACK_TIMEZONE,
   syncClock,
   v86MachineOptions,
 } from "./guest";
@@ -111,14 +111,16 @@ function releaseInput() {
  * build's time, or UTC.
  */
 async function setClockThenWelcome(beforeWelcome?: () => void) {
-  const timezone = browserTimezone() ?? FALLBACK_TIMEZONE;
+  // With the offset too, for a zone the browser names but the guest doesn't know.
+  const timezone = browserTimezone();
   const clock = syncClock({
     send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, utf8.encode(line)),
     now: () => Date.now(),
     timezone,
+    utcOffsetMinutes: browserUtcOffsetMinutes(),
   });
   emulator.add_listener("serial1-output-byte", clock.push);
-  if (!(await clock.done)) console.warn(`strata: the guest did not acknowledge the clock (zone ${timezone})`);
+  if (!(await clock.done)) console.warn(`strata: the guest did not acknowledge the clock (zone ${timezone ?? "none"})`);
   emulator.remove_listener("serial1-output-byte", clock.push);
   beforeWelcome?.();
   showWelcome();

@@ -84,15 +84,37 @@ export function browserTimezone(): string | undefined {
   }
 }
 
+/** The browser's current offset from UTC, in minutes east (+330 in Kolkata). */
+export function browserUtcOffsetMinutes(date = new Date()): number {
+  return -date.getTimezoneOffset();
+}
+
+/** `minutes` east of UTC as `date +%z` prints it: +0530, -0300, +0000. */
+export function formatUtcOffset(minutes: number): string {
+  const abs = Math.abs(Math.trunc(minutes));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`;
+}
+
 /**
  * The line to write to the clock port to put the guest in time zone `zone`,
- * e.g. `tz Europe/Helsinki`. Anything that isn't a plausible zone name becomes
- * UTC. strata-clock answers `tz ok <zone>`, or `tz unknown` and falls back to
- * UTC when it has no such zone file.
+ * e.g. `tz Europe/Helsinki`, or with the browser's current UTC offset,
+ * `tz Europe/Helsinki +0200`.
+ *
+ * strata-clock uses the zone if it has its zone file. If not, and the offset
+ * is a whole number of hours, it uses the matching fixed-offset `Etc/GMT±N`
+ * zone (no DST); failing that, UTC. It answers `tz ok <zone it used>`, or
+ * `tz unknown` for UTC as a fallback.
+ *
+ * Anything that isn't a plausible zone name is sent as `-`, so only the
+ * offset counts, or as UTC when there is no offset either.
  */
-export function timezoneLine(zone: string | undefined): string {
-  const name = zone && zone.length <= 64 && ZONE_NAME.test(zone) ? zone : FALLBACK_TIMEZONE;
-  return `tz ${name}\n`;
+export function timezoneLine(zone: string | undefined, utcOffsetMinutes?: number): string {
+  const valid = zone && zone.length <= 64 && ZONE_NAME.test(zone);
+  if (utcOffsetMinutes === undefined || !Number.isFinite(utcOffsetMinutes)) {
+    return `tz ${valid ? zone : FALLBACK_TIMEZONE}\n`;
+  }
+  return `tz ${valid ? zone : "-"} ${formatUtcOffset(utcOffsetMinutes)}\n`;
 }
 
 export interface ClockSyncOptions {
@@ -107,6 +129,11 @@ export interface ClockSyncOptions {
    * guest's zone alone.
    */
   timezone?: string;
+  /**
+   * The browser's offset from UTC in minutes east, sent with the zone for the
+   * guest to fall back on when it doesn't know the zone (see timezoneLine()).
+   */
+  utcOffsetMinutes?: number;
   /** How long to wait for an acknowledgement before sending again. */
   retryMs?: number;
   /** How many lines to send before giving up. */
@@ -135,6 +162,7 @@ export function syncClock({
   send,
   now,
   timezone,
+  utcOffsetMinutes,
   retryMs = 1000,
   attempts = 10,
   setTimeout: set = (cb, ms) => globalThis.setTimeout(cb, ms),
@@ -156,7 +184,7 @@ export function syncClock({
   const attempt = () => {
     if (sent === attempts) return finish(false);
     sent++;
-    if (timezone !== undefined) send(timezoneLine(timezone));
+    if (timezone !== undefined || utcOffsetMinutes !== undefined) send(timezoneLine(timezone, utcOffsetMinutes));
     send(clockLine(now()));
     timer = set(attempt, retryMs);
   };

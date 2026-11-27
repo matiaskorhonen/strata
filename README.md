@@ -94,8 +94,8 @@ The guest's clock and time zone are set from the browser's:
   answers `ok <seconds>` on the same port. Nothing is typed into the shell.
 - The image and the saved state are in UTC. Before each time line, the page
   sends the browser's IANA zone (`Intl.DateTimeFormat().resolvedOptions()
-  .timeZone`) as `tz <zone>`, e.g. `tz Asia/Kolkata` (`timezoneLine()` in
-  `src/guest.ts`). The service points `/etc/localtime` at
+  .timeZone`) and its current UTC offset as `tz <zone> <offset>`, e.g.
+  `tz Asia/Kolkata +0530` (`timezoneLine()` in `src/guest.ts`). The service points `/etc/localtime` at
   `/usr/share/zoneinfo/<zone>`, writes `/etc/timezone` and answers
   `tz ok <zone>`. `TZ` stays unset, so glibc reads `/etc/localtime`, and
   rechecks it on every `localtime()` call: new processes, the bundled Rubies
@@ -116,12 +116,20 @@ the service's `date -s` to it.
 Zone names are checked at both ends, and anything else on the port is
 ignored, so a bad line never stops the ones after it from being applied:
 
-- The page sends `UTC` if the browser reports no zone, or one that isn't
-  `/`-separated parts of `[A-Za-z0-9_+-]` (no dots, so no `..`, and no
-  leading `/`).
+- The page sends `-` instead of the name if the browser reports no zone, or
+  one that isn't `/`-separated parts of `[A-Za-z0-9_+-]` (no dots, so no
+  `..`, and no leading `/`).
 - The service checks the same, and that `/usr/share/zoneinfo/<zone>` is a
-  readable file. If not, it sets UTC and answers `tz unknown`, so a zone the
-  guest doesn't know leaves it in UTC.
+  readable file.
+- If the zone fails those checks, for example a zone newer than the image's
+  `tzdata`, the service falls back to the offset. For a whole number of hours
+  it uses the fixed-offset `Etc/GMT` zone, whose sign is the POSIX one, the
+  opposite of the offset's: `+0400` becomes `Etc/GMT-4`, and `+0000` becomes
+  `Etc/UTC`. These exist from `-1200` to `+1400`, and have no DST, so the
+  guest keeps the offset the page loaded with even if the clocks change.
+- If there's no Etc zone for the offset (a fraction of an hour, as in India or
+  Nepal, or anything malformed), the service sets UTC and answers
+  `tz unknown`.
 
 The zone files come from Debian's `tzdata`, without `right/` (a second copy
 of every zone, with leap seconds, which nothing here uses). Files are fetched
@@ -193,7 +201,9 @@ Playwright's `timezoneId` set to `Asia/Kolkata` (+05:30) and to
 `America/New_York` (which has DST), and check `date +%z`, local
 `date +%H:%M`, `date +%Z` (where Chromium gives an abbreviation),
 `/etc/timezone`, `date +%s` (still the browser's Unix time), and the offset of
-`Time.now` in every Ruby (its `checks.localOffset`).
+`Time.now` in every Ruby (its `checks.localOffset`). They also make the page
+see a zone name the guest doesn't know: in `Asia/Dubai` (+04:00) the guest
+should use `Etc/GMT-4`, and in `Asia/Kolkata` (+05:30), UTC.
 
 Set `BASE_URL` to run them against a server that's already running instead of
 starting Vite, such as the Workers runtime locally (see

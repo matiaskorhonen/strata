@@ -35,3 +35,46 @@ for (const timezoneId of ["Asia/Kolkata", "America/New_York"]) {
     });
   });
 }
+
+// A zone the guest has no file for, as from a browser with newer zone data
+// than the image: the guest goes by the UTC offset the page sends with it.
+const UNKNOWN_ZONE = "Strata/Nowhere";
+const reportUnknownZone = () => {
+  const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+  Intl.DateTimeFormat.prototype.resolvedOptions = function () {
+    return { ...resolvedOptions.call(this), timeZone: "Strata/Nowhere" };
+  };
+};
+
+test.describe("with a zone name the guest doesn't know", () => {
+  test.describe("at a whole-hour offset", () => {
+    // +04:00 all year.
+    test.use({ timezoneId: "Asia/Dubai" });
+
+    test("uses the matching Etc/GMT zone", async ({ page }) => {
+      await page.addInitScript(reportUnknownZone);
+      await page.goto("/");
+      await waitForPromptLine(page, 60_000);
+      expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(UNKNOWN_ZONE);
+      await page.locator("#terminal").click();
+      await expectGuestZone(page);
+      expect(await firstLineOf(page, "cat /etc/timezone")).toBe("Etc/GMT-4");
+      await expectGuestClock(page);
+    });
+  });
+
+  test.describe("at a half-hour offset", () => {
+    // There are no Etc zones for fractions of an hour.
+    test.use({ timezoneId: "Asia/Kolkata" });
+
+    test("stays in UTC", async ({ page }) => {
+      await page.addInitScript(reportUnknownZone);
+      await page.goto("/");
+      await waitForPromptLine(page, 60_000);
+      await page.locator("#terminal").click();
+      expect(await firstLineOf(page, "date +%z")).toBe("+0000");
+      expect(await firstLineOf(page, "cat /etc/timezone")).toBe("UTC");
+      await expectGuestClock(page);
+    });
+  });
+});
