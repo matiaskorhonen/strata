@@ -275,9 +275,11 @@ but not in its OFFER, and `systemd-networkd` ignores an offer without one
 `.network` file sets `FallbackLeaseLifetimeSec=forever`, which is what it's
 for.
 
-**Setting it up.** Create a Turnstile widget (managed mode) for the site's
-hostname in the Cloudflare dashboard, put its site key in `TURNSTILE_SITE_KEY`
-in `wrangler.jsonc`, and set the two secrets:
+**Setting it up.** The Turnstile widget is `strata` on the Cloudflare
+account (managed mode, hostname `strata.matias.workers.dev`; add a custom
+domain there too if one is added), and its site key is `TURNSTILE_SITE_KEY`
+in `wrangler.jsonc`. The Worker also needs two secrets, the widget's secret
+key (from the widget's settings in the dashboard) and a random session key:
 
 ```bash
 pnpm exec wrangler secret put TURNSTILE_SECRET_KEY
