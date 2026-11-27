@@ -1,0 +1,14 @@
+# Cloudflare Workers static assets: extra response headers per path. Vite
+# copies this file into dist/; Workers reads it at deploy time and doesn't
+# serve it. Paths not listed get Workers' default,
+# "Cache-Control: public, max-age=0, must-revalidate" with an ETag, so
+# index.html, fs.json, state.json and state.bin.zst revalidate on every visit
+# and come back as 304s when unchanged.
+
+# The 9p store: each file is named by the SHA-256 of its contents.
+/images/:guest/flat/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Vite's content-hashed bundles, fonts and wasm.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

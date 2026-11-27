@@ -141,6 +141,14 @@ code and expected output from its `checks`. The fallback tests serve a
 one, and check that the page cold boots each time, with the welcome and the
 right time.
 
+Set `BASE_URL` to run them against a server that's already running instead of
+starting Vite, such as the Workers runtime locally (see
+[Deployment](#deployment)) or the live site:
+
+```bash
+BASE_URL=http://localhost:8787/ pnpm test:e2e
+```
+
 ## Continuous integration
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and
@@ -151,12 +159,13 @@ natively (the workflow fails if a QEMU handler for i386 is registered). The
 binaries, so `apt-get update` can't reach the mirrors. `pnpm/setup` installs Node from `.node-version` and pnpm
 from `packageManager`, runs a frozen-lockfile `pnpm install`, and caches the
 pnpm store.
-There are two jobs:
+There are three jobs:
 
 | Job | Steps |
 | --- | --- |
 | `check` | `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test` |
-| `image` | `pnpm fetch:v86`, `pnpm test:ruby`, `pnpm build:image` (including the saved state), `pnpm build`, then `pnpm test:e2e` in Chromium |
+| `image` | `pnpm fetch:v86`, `pnpm test:ruby`, `pnpm build:image` (including the saved state), `pnpm build`, then `pnpm test:e2e` in Chromium. On pushes to `main`, uploads `dist/` as the `dist` artifact. |
+| `deploy` | Pushes to `main` only, after `check` and `image` pass: deploys the `dist` artifact to Cloudflare Workers, then smoke checks the live site (see [Deployment](#deployment)). |
 
 The `image` job caches Docker layers in the GitHub Actions cache, so an
 unchanged guest image and Rubies aren't rebuilt from scratch. The build
@@ -177,6 +186,87 @@ Both Dockerfiles run `apt-get update --error-on=any`, so an unreachable or
 changed bookworm mirror fails at the fetch with the mirror's error rather than
 later as a missing package. When the e2e tests fail, the Playwright HTML report and traces are
 uploaded as the `playwright-report` artifact.
+
+## Deployment
+
+The site is deployed to [Cloudflare Workers static
+assets](https://developers.cloudflare.com/workers/static-assets/) as an
+assets-only Worker named `strata` (`wrangler.jsonc`): there is no Worker
+script, just the files in `dist/`. Until a custom domain is set up it is served
+at `https://strata.<account subdomain>.workers.dev/`; to use a custom domain,
+add it as a `routes` entry with `"custom_domain": true` in `wrangler.jsonc` and
+update `SITE_URL` (below).
+
+Deploys only happen from CI, never from a laptop: every push to `main` whose
+`check` and `image` jobs pass runs the `deploy` job, which deploys exactly the
+`dist/` that the e2e tests ran against with `wrangler deploy`. Wrangler uploads
+only the files Cloudflare doesn't already have (by content hash), so a deploy
+that doesn't change the image uploads a few small files. The new version goes
+live all at once, so a visitor never gets an `fs.json` or state that points at
+`flat/` files that aren't there yet. After deploying, the job checks the cache
+headers below with `curl -I` and runs `tests/e2e/boot.spec.ts` against the
+live site (restore from the saved state, the welcome, the clock, `uname -m`).
+
+### Caching
+
+`public/_headers` (copied into `dist/`, read by Workers at deploy time and not
+served) sets the cache headers:
+
+| Path | `Cache-Control` |
+| --- | --- |
+| `images/<guest>/flat/*` (named by content SHA-256) and `assets/*` (hashed by Vite) | `public, max-age=31536000, immutable` |
+| Everything else: `index.html`, `fs.json`, `state.json`, `state.bin.zst`, `bios/*` | Workers' default, `public, max-age=0, must-revalidate`, with an `ETag` |
+
+`src/boot.ts` fetches `fs.json`, `state.json` and the state with
+`cache: "no-cache"`, so a repeat visit revalidates them and gets `304 Not
+Modified` for any that haven't changed, rather than downloading the 17 MiB
+state again; after a deploy that changes them, it gets the new ones. The
+`.bin.zst` files have no registered type, so they're served as stored, with
+no `Content-Encoding` (checked under `wrangler dev`), and v86 gets the zstd
+bytes it decompresses itself; Cloudflare only compresses text-like types. `public/.assetsignore` keeps stray files
+such as `.DS_Store` out of the deployment.
+
+### Limits
+
+Workers static assets allows 20,000 files per version on the free plan
+(100,000 on paid) and 25 MiB per file. `dist/` has about 8,200 files, nearly
+all in `flat/`, and its largest file is the 17 MiB saved state. Each Ruby only
+adds the files that differ from what's already in the store, so the file
+count grows slowly, but a much larger guest
+image or a state over 25 MiB would need the store moved to R2.
+
+A deploy replaces the whole set of files, so a `flat/` file that a new image no
+longer contains is gone as soon as the deploy is live. A page loaded just
+before such a deploy can then fail to read that file. Unchanged files keep
+their names across builds, so this only affects files that changed in that
+image rebuild, and reloading the page fixes it.
+
+### Running it under Workers locally
+
+```bash
+pnpm build
+```
+
+```bash
+pnpm preview:worker
+```
+
+serves `dist/` with `wrangler dev` on `http://localhost:8787/`, with the same
+asset handling and `_headers` rules as production.
+
+### Credentials
+
+The `deploy` job runs in the `production` GitHub environment and reads:
+
+| Name | Kind | What it is |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Environment secret | A Cloudflare API token with the **Account → Workers Scripts → Edit** permission for the account (the "Edit Cloudflare Workers" template works; add **Zone → Workers Routes → Edit** for the zone if a custom domain is added). |
+| `CLOUDFLARE_ACCOUNT_ID` | Environment secret | The Cloudflare account ID. |
+| `SITE_URL` | Repository or environment variable | The live site's URL, such as `https://strata.<subdomain>.workers.dev/`, for the smoke checks and the environment link. |
+
+To set it up: create the `production` environment under the repository's
+**Settings → Environments** (optionally limited to the `main` branch), add the
+two secrets to it, and set `SITE_URL` after the first deploy prints the URL.
 
 ## Historic Rubies
 
@@ -333,7 +423,9 @@ rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the gu
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
 patches/ruby-<version>/    Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
-.github/workflows/ci.yml   CI: unit tests, image build and e2e tests
+.github/workflows/ci.yml   CI: unit tests, image build, e2e tests and deployment
+wrangler.jsonc             Cloudflare Workers config (assets-only Worker serving dist/)
+public/_headers            Cache headers for Workers static assets
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.mjs
 src/state.ts               Saved-state manifest check
@@ -352,6 +444,7 @@ v86.lock.json              Pinned v86 commit and checksums of fetched files
 | SeaBIOS image (`bios/seabios.bin`) | v86 commit `9457e7a…`, SHA-256 `73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98` |
 | VGA BIOS image (`bios/vgabios.bin`) | v86 commit `9457e7a…`, SHA-256 `a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880` |
 | ghostty-web | `0.4.0` |
+| Wrangler (Cloudflare Workers CLI) | `4.168.0` |
 | Terminal font (`@fontsource/monaspace-neon`) | `5.3.0` (Monaspace Neon) |
 | Guest base image | `i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f` |
 | Guest kernel | `linux-image-686` from bookworm at build time (6.1.0-56-686 when last built) |

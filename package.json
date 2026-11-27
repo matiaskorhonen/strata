@@ -15,6 +15,7 @@
     "build:all": "pnpm install --frozen-lockfile && pnpm fetch:v86 && pnpm build:image && pnpm build",
     "fetch:v86": "node scripts/fetch-v86-assets.mjs",
     "preview": "vite preview",
+    "preview:worker": "wrangler dev",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:ruby": "node scripts/test-ruby.mjs",
@@ -30,6 +31,7 @@
     "@types/node": "^24.19.2",
     "typescript": "7.0.2",
     "vite": "8.3.8",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.168.0"
   }
 }
