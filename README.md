@@ -72,39 +72,75 @@ the v86 and ghostty-web instances, and `strata.bootMode` is `"state"` or
 
 Above the first prompt, the page prints a short welcome: every Ruby in
 `rubies/versions.json` with its release date, a one-liner to try with the
-newest (its `checks.oneLiner`), and a note that the clock is in UTC. The page
-writes it to the terminal itself, then sends readline `M-1 C-l`, which redraws
-the prompt on the next line without clearing the screen. After a restore it
-does this once the guest has set its clock (see below); on a cold boot, when
+newest (its `checks.oneLiner`), and a note that the clock and time zone come
+from the browser. The page writes it to the terminal itself, then sends
+readline `M-1 C-l`, which redraws the prompt on the next line without clearing
+the screen. It does this once the guest has set its clock and zone (see
+below): after a restore, as soon as the state is loaded; on a cold boot, once
 the first prompt arrives.
 
 ### The guest's clock
 
-The guest runs in UTC, with its clock set from the browser's:
+The guest's clock and time zone are set from the browser's:
 
-- On a cold boot, the kernel reads it from v86's RTC, which starts at the
-  host's time.
+- On a cold boot, the kernel reads the time from v86's RTC, which starts at
+  the host's time.
 - After a restore, the RTC and the kernel's clock both hold the time the state
   was saved at, and the kernel only reads the RTC at boot. So the machine has a
   second serial port (`uart1` in `v86MachineOptions`, `/dev/ttyS1` in the
-  guest), and the page writes `Date.now()` to it, as Unix seconds on one line,
-  as soon as the state is loaded. A systemd service in the guest,
-  `strata-clock` (`images/debian/clock/`), reads lines from `/dev/ttyS1` with
-  echo off, runs `date -s` with each and answers `ok <seconds>` on the same
-  port. Nothing is typed into the shell.
+  guest), and the page writes `Date.now()` to it, as Unix seconds on one line.
+  A systemd service in the guest, `strata-clock` (`images/debian/clock/`),
+  reads lines from `/dev/ttyS1` with echo off, runs `date -s` with each and
+  answers `ok <seconds>` on the same port. Nothing is typed into the shell.
+- The image and the saved state are in UTC. Before each time line, the page
+  sends the browser's IANA zone (`Intl.DateTimeFormat().resolvedOptions()
+  .timeZone`) as `tz <zone>`, e.g. `tz Asia/Kolkata` (`timezoneLine()` in
+  `src/guest.ts`). The service points `/etc/localtime` at
+  `/usr/share/zoneinfo/<zone>`, writes `/etc/timezone` and answers
+  `tz ok <zone>`. `TZ` stays unset, so glibc reads `/etc/localtime`, and
+  rechecks it on every `localtime()` call: new processes, the bundled Rubies
+  and the shell that was already running at the prompt (bash's
+  `printf '%(%z)T'`) all see the new zone straight away, without logging in
+  again.
 
-The page holds the welcome, the prompt and anything typed until that answer
-arrives (`syncClock()` in `src/guest.ts`), sending the time again every second
-until it does, and gives up after ten tries. Without the wait, the first
-command could run before the clock was set: `date` itself may have to come
-over 9p, and on a slow network a `date +%s` typed at the prompt could beat the
-service's `date -s` to it.
+The page does this both after a restore and on a cold boot (once the first
+prompt is up, so the service is listening), and holds the welcome, the prompt
+and anything typed until the `ok` arrives (`syncClock()` in `src/guest.ts`),
+sending the zone and time again every second until it does, and giving up
+after ten tries. The service handles lines in order, so the `ok` for the time
+also means the zone line before it has been dealt with. Without the wait, the
+first command could run before the clock was set: `date` itself may have to
+come over 9p, and on a slow network a `date +%s` typed at the prompt could beat
+the service's `date -s` to it.
+
+Zone names are checked at both ends, and anything else on the port is
+ignored, so a bad line never stops the ones after it from being applied:
+
+- The page sends `UTC` if the browser reports no zone, or one that isn't
+  `/`-separated parts of `[A-Za-z0-9_+-]` (no dots, so no `..`, and no
+  leading `/`).
+- The service checks the same, and that `/usr/share/zoneinfo/<zone>` is a
+  readable file. If not, it sets UTC and answers `tz unknown`, so a zone the
+  guest doesn't know leaves it in UTC.
+
+The zone files come from Debian's `tzdata`, without `right/` (a second copy
+of every zone, with leap seconds, which nothing here uses). Files are fetched
+over 9p only when opened, so a visitor downloads only their own zone file (a
+few hundred bytes to a few KiB). The cost is in `fs.json`, which every visit
+fetches: the 688 entries under `/usr/share/zoneinfo` take 38 KB of it raw and
+about 9 KB with zstd -19 (of 591 KB and 127 KB). `tzdata` was already in the
+image as a dependency, with `right/` included (1,307 entries, 73 KB raw,
+13 KB zstd), so the Dockerfile now names it and dropping `right/` makes
+`fs.json` smaller than before.
 
 The service has to be waiting on the port when the state is saved, so
 `build-state.mjs` checks it before saving: it sends 2000-01-01, waits for the
-answer and for `date` to say 2000, then sends the current time. It drops the
-page cache before this rather than after, so `date` is already in the guest's
-memory after a restore.
+answer and for `date` to say 2000, then sends `tz Asia/Kolkata` with the
+current time and checks that both `date +%z` and the running shell's
+`printf '%(%z)T'` say `+0530`, then sends `tz UTC` and checks for `+0000`, so
+the state is saved in UTC. It drops the page cache before this rather than
+after, so `date`, `ln` and the UTC zone file are already in the guest's memory
+after a restore.
 
 ### Typing straight after Enter
 
@@ -128,7 +164,9 @@ readline to accept the line before typing more (see `countAcceptedLines` in
 pnpm test
 ```
 
-runs the Vitest unit tests (`tests/unit/`).
+runs the Vitest unit tests (`tests/unit/`). `strata-clock.test.ts` runs the
+guest's `strata-clock` script on the host, with a temporary directory for `/`
+and a stub `date`.
 
 ```bash
 pnpm exec playwright install chromium
@@ -150,7 +188,12 @@ stdin and ended with Ctrl-D, and interrupt a busy loop with Ctrl-C, using the
 code and expected output from its `checks`. The fallback tests serve a
 `state.json` with the wrong index hash, a missing state file and a corrupted
 one, and check that the page cold boots each time, with the welcome and the
-right time.
+right time and zone. The time zone tests (`timezone.spec.ts`) run the page with
+Playwright's `timezoneId` set to `Asia/Kolkata` (+05:30) and to
+`America/New_York` (which has DST), and check `date +%z`, local
+`date +%H:%M`, `date +%Z` (where Chromium gives an abbreviation),
+`/etc/timezone`, `date +%s` (still the browser's Unix time), and the offset of
+`Time.now` in every Ruby (its `checks.localOffset`).
 
 Set `BASE_URL` to run them against a server that's already running instead of
 starting Vite, such as the Workers runtime locally (see

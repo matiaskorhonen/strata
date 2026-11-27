@@ -36,7 +36,7 @@ export function welcomeText(rubies: WelcomeRuby[]): string {
     "Historic Rubies, built for 32-bit x86 and running in your browser:",
     ...sorted.map((r) => `  ${BOLD(rubyCommand(r.version).padEnd(width))}  ${DIM(`released ${r.released}`)}`),
     `Try: ${BOLD(`${rubyCommand(newest.version)} -e ${shellQuote(newest.checks.oneLiner.code)}`)}`,
-    DIM("The clock is set from your browser's, in UTC."),
+    DIM("The clock and time zone are set from your browser's."),
     "",
   ];
   return lines.join("\r\n") + "\r\n";

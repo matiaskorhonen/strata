@@ -16,6 +16,7 @@
         "output": "3628800"
       },
       "busyLoop": "while TRUE; end",
+      "localOffset": "print Time.now.strftime(\"%z\"), \"\\n\"",
       "samples": [
         { "script": "fib.rb", "output": "6765\n" },
         { "script": "sieve.rb", "args": ["30"], "output": "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" }
@@ -38,6 +39,7 @@
         "output": "265252859812191058636308480000000"
       },
       "busyLoop": "loop do x = 1 end",
+      "localOffset": "print Time.now.strftime(\"%z\"), \"\\n\"",
       "interruptStatus": 1,
       "samples": [
         { "script": "fib.rb", "output": "6765\n" },

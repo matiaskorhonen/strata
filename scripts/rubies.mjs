@@ -81,6 +81,7 @@ export function parseVersions(data) {
         string(stdin, "output", `${path}.checks.stdin`);
       }
       string(checks, "busyLoop", `${path}.checks`);
+      string(checks, "localOffset", `${path}.checks`);
       const status = checks.interruptStatus;
       if (status !== undefined && !(Number.isInteger(status) && status >= 0 && status <= 255)) {
         at(`${path}.checks.interruptStatus`, "expected an exit status, 0 to 255");

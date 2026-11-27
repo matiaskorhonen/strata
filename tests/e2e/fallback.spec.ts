@@ -2,6 +2,7 @@ import { expect, type Page, type Route, test } from "@playwright/test";
 import {
   bootMode,
   expectGuestClock,
+  expectGuestZone,
   expectUname,
   expectWelcome,
   kernelMessages,
@@ -53,6 +54,9 @@ const cases: Case[] = [
   },
 ];
 
+// Not UTC, so the checks below show the zone is also set after a cold boot.
+test.use({ timezoneId: "Asia/Kolkata" });
+
 for (const c of cases) {
   test(`${c.name} falls back to a cold boot`, async ({ page }) => {
     test.setTimeout(5 * 60_000);
@@ -79,5 +83,6 @@ for (const c of cases) {
     await page.locator("#terminal").click();
     await expectUname(page);
     await expectGuestClock(page);
+    await expectGuestZone(page);
   });
 }

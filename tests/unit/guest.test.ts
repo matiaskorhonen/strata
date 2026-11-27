@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { clockLine, debian, endsWithPrompt, guestUrls, v86MachineOptions } from "../../src/guest";
+import {
+  browserTimezone,
+  clockLine,
+  debian,
+  endsWithPrompt,
+  guestUrls,
+  timezoneLine,
+  v86MachineOptions,
+} from "../../src/guest";
 
 describe("guestUrls", () => {
   it("points at the image's index, flat store and saved state under the base URL", () => {
@@ -53,5 +61,57 @@ describe("endsWithPrompt", () => {
     expect(endsWithPrompt(`uname -m\r\ni686\r\n${prompt}`, debian)).toBe(true);
     expect(endsWithPrompt(`${prompt}ls`, debian)).toBe(false);
     expect(endsWithPrompt("strata login: ", debian)).toBe(false);
+  });
+});
+
+describe("timezoneLine", () => {
+  it("sends IANA names as they are", () => {
+    expect(timezoneLine("Europe/Helsinki")).toBe("tz Europe/Helsinki\n");
+    expect(timezoneLine("America/Argentina/Buenos_Aires")).toBe("tz America/Argentina/Buenos_Aires\n");
+    expect(timezoneLine("Etc/GMT+5")).toBe("tz Etc/GMT+5\n");
+    expect(timezoneLine("America/Port-au-Prince")).toBe("tz America/Port-au-Prince\n");
+    expect(timezoneLine("UTC")).toBe("tz UTC\n");
+  });
+
+  it("falls back to UTC when the browser reports no zone", () => {
+    expect(timezoneLine(undefined)).toBe("tz UTC\n");
+    expect(timezoneLine("")).toBe("tz UTC\n");
+  });
+
+  it("falls back to UTC for anything that can't be a zone name", () => {
+    for (const odd of [
+      "../../etc/passwd",
+      "/etc/passwd",
+      "Europe/",
+      "Europe//Helsinki",
+      "Europe/../Helsinki",
+      "Europe/Helsinki\n1",
+      "Europe/Helsinki 1",
+      "Europe/Hel$inki",
+      "Europe/Helsinkí",
+      "A".repeat(65),
+    ]) {
+      expect(timezoneLine(odd), JSON.stringify(odd)).toBe("tz UTC\n");
+    }
+  });
+});
+
+describe("browserTimezone", () => {
+  it("reads the zone from Intl", () => {
+    expect(browserTimezone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it("is undefined when Intl throws or reports nothing", () => {
+    const original = Intl.DateTimeFormat;
+    try {
+      (Intl as any).DateTimeFormat = () => ({ resolvedOptions: () => ({ timeZone: undefined }) });
+      expect(browserTimezone()).toBeUndefined();
+      (Intl as any).DateTimeFormat = () => {
+        throw new RangeError("no");
+      };
+      expect(browserTimezone()).toBeUndefined();
+    } finally {
+      (Intl as any).DateTimeFormat = original;
+    }
   });
 });

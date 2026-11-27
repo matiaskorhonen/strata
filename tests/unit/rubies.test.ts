@@ -9,6 +9,7 @@ const entry = {
     oneLiner: { code: 'print "hi\\n"', output: "hi\n" },
     stdin: { script: ['print 1 + 1, "\\n"'], output: "2" },
     busyLoop: "loop do end",
+    localOffset: 'print Time.now.strftime("%z"), "\\n"',
     samples: [{ script: "fib.rb", output: "6765\n" }],
   },
 };
@@ -44,6 +45,7 @@ describe("parseVersions", () => {
     ["checks.oneLiner.output", "", '"9.9".checks.oneLiner.output: expected a non-empty string'],
     ["checks.stdin.script", [], '"9.9".checks.stdin.script: expected a non-empty array'],
     ["checks.busyLoop", undefined, '"9.9".checks.busyLoop: expected a non-empty string'],
+    ["checks.localOffset", undefined, '"9.9".checks.localOffset: expected a non-empty string'],
     ["checks.interruptStatus", "1", '"9.9".checks.interruptStatus: expected an exit status, 0 to 255'],
     ["checks.interruptStatus", 256, '"9.9".checks.interruptStatus: expected an exit status, 0 to 255'],
     ["checks.samples", undefined, '"9.9".checks.samples: expected an array'],

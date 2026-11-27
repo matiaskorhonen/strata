@@ -1,22 +1,63 @@
 #!/bin/sh
-# Sets the system clock from the page. After restoring the saved state, the
-# page writes the host's time to the guest's second serial port (v86's serial1,
-# /dev/ttyS1) as Unix seconds, one line at a time. The kernel only reads the
-# hardware clock at boot, so without this a restored guest would keep the time
-# the state was saved at.
+# Sets the system clock and time zone from the page, which writes lines to
+# the guest's second serial port (v86's serial1, /dev/ttyS1):
 #
-# Each time it sets the clock, it answers "ok <seconds>" on the same port. The
-# page waits for that before it lets anything be typed, since `date` may have
-# to come over 9p first and the user's first command could beat it.
-set -eu
-exec </dev/ttyS1 >/dev/ttyS1
-# Canonical mode, so read gets whole lines; no echo back to the page.
-stty -echo -icrnl icanon
-while read -r t; do
-    case $t in
-        '' | *[!0-9.]*) continue ;;
+#   <seconds>   Unix time, e.g. 1700000000.123. Sets the clock and answers
+#               "ok <seconds>". The kernel only reads the hardware clock at
+#               boot, so without this a restored guest would keep the time
+#               the state was saved at.
+#   tz <zone>   IANA zone, e.g. Europe/Helsinki. Points /etc/localtime at its
+#               zone file and answers "tz ok <zone>". An unknown or malformed
+#               name puts the guest in UTC and answers "tz unknown".
+#
+# Anything else is ignored. The page sends the zone before the time and waits
+# for "ok" before it lets anything be typed, since `date` may have to come
+# over 9p first and the user's first command could beat it.
+#
+# TZ is left unset, so glibc reads /etc/localtime: each new process, and every
+# localtime() call in a running one, rechecks it and sees the change.
+#
+# tests/unit/strata-clock.test.ts runs this on the host, with STRATA_CLOCK_ROOT
+# as a stand-in for / and STRATA_CLOCK_STDIO=1 to use stdin and stdout.
+set -u
+ROOT=${STRATA_CLOCK_ROOT:-}
+ZONEINFO=/usr/share/zoneinfo
+
+# Whether $1 is a safe zone name with a readable zone file.
+valid_zone() {
+    case $1 in
+        '' | /* | */ | *//* | *..* | *[!A-Za-z0-9_+/-]*) return 1 ;;
     esac
-    if date -u -s "@$t" >/dev/null; then
-        echo "ok $t"
-    fi
+    [ -f "$ROOT$ZONEINFO/$1" ] && [ -r "$ROOT$ZONEINFO/$1" ]
+}
+
+# The link is absolute in the guest, like the one tzdata makes.
+set_zone() {
+    ln -sfn "$ZONEINFO/$1" "$ROOT/etc/localtime" && echo "$1" >"$ROOT/etc/timezone"
+}
+
+if [ -z "${STRATA_CLOCK_STDIO:-}" ]; then
+    exec </dev/ttyS1 >/dev/ttyS1
+    # Canonical mode, so read gets whole lines; no echo back to the page.
+    stty -echo -icrnl icanon
+fi
+while IFS= read -r line; do
+    case $line in
+        'tz '*)
+            zone=${line#tz }
+            if valid_zone "$zone" && set_zone "$zone"; then
+                echo "tz ok $zone"
+            else
+                set_zone UTC
+                # Not echoed back verbatim: it could be anything.
+                echo "tz unknown"
+            fi
+            ;;
+        '' | *[!0-9.]*) ;;
+        *)
+            if date -u -s "@$line" >/dev/null; then
+                echo "ok $line"
+            fi
+            ;;
+    esac
 done

@@ -61,6 +61,44 @@ export async function expectGuestClock(page: Page) {
   await waitForPromptLine(page);
 }
 
+/** Runs `command` at the prompt and returns the first line it prints. */
+export async function firstLineOf(page: Page, command: string): Promise<string> {
+  await page.keyboard.type(command);
+  await page.keyboard.press("Enter");
+  let line = "";
+  await expect.poll(async () => (line = (await outputAfter(page, `${PROMPT}${command}`))[0] ?? "")).not.toBe("");
+  await waitForPromptLine(page);
+  return line;
+}
+
+/** The browser's UTC offset now, as `date +%z` prints it (e.g. `+0530`). */
+export async function browserOffset(page: Page): Promise<string> {
+  const minutes = await page.evaluate(() => -new Date().getTimezoneOffset());
+  const abs = Math.abs(minutes);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`;
+}
+
+/** The browser's local time as HH:MM. */
+export async function browserClock(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  });
+}
+
+/**
+ * Checks the guest is in the browser's zone: `date +%z` prints the browser's
+ * offset, and local `date +%H:%M` the browser's local time.
+ */
+export async function expectGuestZone(page: Page) {
+  expect(await firstLineOf(page, "date +%z")).toBe(await browserOffset(page));
+  const before = await browserClock(page);
+  const guest = await firstLineOf(page, "date +%H:%M");
+  // A minute can turn over between reading the two clocks.
+  expect([before, await browserClock(page)]).toContain(guest);
+}
+
 /** Checks the welcome above the prompt names every Ruby in rubies/versions.json. */
 export async function expectWelcome(page: Page) {
   const text = (await screenLines(page)).join("\n");
