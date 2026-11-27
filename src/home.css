@@ -8,8 +8,10 @@
 
 /* The VM's terminal, so the two pages look like one screen: its background,
    foreground, font and size come from the Terminal options in main.ts, and
-   the accents from ghostty-web's default palette, as the guest's bold red and
-   blue prompt (images/debian/root.bashrc) renders in it. */
+   the accents from libghostty's built-in palette, as the guest's bold red and
+   blue prompt (images/debian/root.bashrc) renders in it. (Not ghostty-web's
+   JS default theme: that palette never reaches the WASM core, which resolves
+   any colour the theme leaves unset from its own defaults.) */
 @layer base {
   :root {
     color-scheme: dark;
@@ -25,9 +27,9 @@
     --font-size: 14px;
     --line-height: 1.3;
 
-    --blue: #2472c8;
-    --bright-blue: #3b8eea;
-    --red: #cd3131;
+    --blue: #81a2be;
+    --bright-blue: #7aa6da;
+    --red: #cc6666;
   }
 }
 
