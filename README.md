@@ -657,6 +657,7 @@ like 0.95's `array 2`.
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
 images/debian/clock/       Guest service that sets the clock from the second serial port
+images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
 patches/ruby-<version>/    Patch series applied to each Ruby release

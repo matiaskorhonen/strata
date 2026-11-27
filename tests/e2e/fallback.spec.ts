@@ -1,14 +1,5 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
-import {
-  bootMode,
-  expectGuestClock,
-  expectGuestZone,
-  expectUname,
-  expectWelcome,
-  kernelMessages,
-  screenLines,
-  waitForPromptLine,
-} from "./terminal";
+import { screenLines } from "./terminal";
 
 interface Case {
   name: string;
@@ -54,16 +45,13 @@ const cases: Case[] = [
   },
 ];
 
-// Not UTC, so the checks below show the zone is also set after a cold boot.
-test.use({ timezoneId: "Asia/Kolkata" });
-
+// Only the decision is checked here: the page logs why it won't use the state
+// and sets bootMode before the emulator starts, and every cold boot goes the
+// same way from then on. Booting all the way to a prompt takes minutes on CI,
+// so one cold boot, "after a cold boot" in network.spec.ts, does that for all
+// of them, with the first case's setup.
 for (const c of cases) {
   test(`${c.name} falls back to a cold boot`, async ({ page }) => {
-    // A cold boot in Chromium takes about two minutes on a typical CI runner,
-    // but runners vary: the same image has taken from 56 to 93 s to boot under
-    // Node in build-state.mjs, and over four minutes in the browser on the
-    // slowest. Leave room for that.
-    test.setTimeout(9 * 60_000);
     await c.setup(page);
     const stateRequests: string[] = [];
     page.on("request", (req) => {
@@ -75,18 +63,9 @@ for (const c of cases) {
     });
 
     await page.goto("/vm/");
-    await waitForPromptLine(page, 7 * 60_000);
-
-    expect(await bootMode(page)).toBe("cold");
+    await expect.poll(() => page.evaluate(() => (window as any).strata?.bootMode), { timeout: 60_000 }).toBe("cold");
     expect(warnings.join("\n")).toMatch(c.reason);
     expect(stateRequests.length > 0).toBe(c.fetchesState);
-    expect(kernelMessages(await screenLines(page))).not.toEqual([]);
-
-    await expectWelcome(page);
-
-    await page.locator("#terminal").click();
-    await expectUname(page);
-    await expectGuestClock(page);
-    await expectGuestZone(page);
+    await expect.poll(async () => (await screenLines(page)).join("\n")).toContain("Can't use the saved state");
   });
 }

@@ -5,7 +5,17 @@
 // "strata fixture: <method> <path>".
 import { expect, type Page, test } from "@playwright/test";
 import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.mjs";
-import { bootMode, screenLines, waitForPromptLine } from "./terminal";
+import {
+  bootMode,
+  expectGuestClock,
+  expectGuestZone,
+  expectUname,
+  expectWelcome,
+  firstLineOf,
+  kernelMessages,
+  screenLines,
+  waitForPromptLine,
+} from "./terminal";
 
 const ALLOWLIST_ON = "http://localhost:8788/";
 
@@ -14,7 +24,12 @@ test.skip(!!process.env.BASE_URL, "needs the local Worker and fixture server");
 /** Loads the VM page and waits for the prompt and for the guest to have an address. */
 async function bootWithNetwork(page: Page, base?: string) {
   await page.goto(new URL("vm/", base ?? test.info().project.use.baseURL!).href);
-  await waitForPromptLine(page, 4 * 60_000);
+  await waitForPromptLine(page, 60_000);
+  await expectNetworkUp(page);
+}
+
+/** Waits for the page's network session and for the guest to have an address. */
+async function expectNetworkUp(page: Page) {
   await expect
     .poll(() => page.evaluate(() => (window as any).strata.network), { timeout: 90_000 })
     .toMatchObject({ session: "ok", address: expect.stringMatching(/^\d+\.\d+\.\d+\.\d+$/) });
@@ -67,11 +82,43 @@ test("the guest can't reach local names or the proxy itself", async ({ page }) =
   await runExpecting(page, bashGet("localhost", "/"), "strata proxy: refused: the proxy's own hostname is not proxied");
 });
 
-test("networking also works after a cold boot", async ({ page }) => {
-  await page.route("**/images/debian/state.json", (route) => route.fulfill({ status: 404 }));
-  await bootWithNetwork(page);
-  expect(await bootMode(page)).toBe("cold");
-  await runExpecting(page, bashGet("fixture.test", "/cold"), "strata fixture: GET /cold");
+// The only test that cold boots all the way to a prompt (fallback.spec.ts
+// checks just the decision), so it also checks the guest as a whole: the
+// welcome, the shell, and the clock and a non-UTC zone, which a cold-booted
+// guest gets from the page the same way a restored one does.
+test.describe("after a cold boot", () => {
+  test.use({ timezoneId: "Asia/Kolkata" });
+
+  test("the guest is a working shell with the browser's clock and zone, and networking works", async ({ page }) => {
+    // A cold boot in Chromium takes about two minutes on a typical CI runner,
+    // but runners vary: the same image has taken from 56 to 93 s to boot under
+    // Node in build-state.mjs, and over four minutes in the browser on the
+    // slowest. Leave room for that.
+    test.setTimeout(9 * 60_000);
+    // As if the image had been rebuilt without rebuilding the state (the
+    // first case in fallback.spec.ts).
+    await page.route("**/images/debian/state.json", async (route) => {
+      const res = await route.fetch();
+      const manifest = await res.json();
+      await route.fulfill({ response: res, json: { ...manifest, fsJsonSha256: "0".repeat(64) } });
+    });
+    await page.goto("/vm/");
+    await waitForPromptLine(page, 7 * 60_000);
+    expect(await bootMode(page)).toBe("cold");
+    expect(kernelMessages(await screenLines(page))).not.toEqual([]);
+    await expectWelcome(page);
+
+    await page.locator("#terminal").click();
+    await expectUname(page);
+    // strata-quiet-console has kept the kernel's messages, from drivers udev
+    // is still loading, off the shell's console.
+    expect(await firstLineOf(page, "cut -f1 /proc/sys/kernel/printk")).toBe("1");
+    await expectGuestClock(page);
+    await expectGuestZone(page);
+
+    await expectNetworkUp(page);
+    await runExpecting(page, bashGet("fixture.test", "/cold"), "strata fixture: GET /cold");
+  });
 });
 
 for (const ruby of loadVersions()) {

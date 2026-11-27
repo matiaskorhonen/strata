@@ -66,6 +66,10 @@ RUN echo 'LANG=C.UTF-8' > /etc/default/locale && \
 # Colored prompt for root.
 COPY root.bashrc /root/.bashrc
 
+# Kernel messages stop going to the serial console once root is logged in on it.
+COPY console/strata-quiet-console.service /etc/systemd/system/strata-quiet-console.service
+RUN systemctl enable strata-quiet-console.service
+
 # Sets the clock from the time the page sends on the second serial port.
 COPY --chmod=755 clock/strata-clock /usr/local/sbin/strata-clock
 COPY clock/strata-clock.service /etc/systemd/system/strata-clock.service
