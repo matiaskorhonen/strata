@@ -198,8 +198,9 @@ code and expected output from its `checks`. The fallback tests serve a
 one, and check that the page cold boots each time, with the welcome and the
 right time and zone. The time zone tests (`timezone.spec.ts`) run the page with
 Playwright's `timezoneId` set to `Asia/Kolkata` (+05:30) and to
-`America/New_York` (which has DST), and check `date +%z`, local
-`date +%H:%M`, `date +%Z` (where Chromium gives an abbreviation),
+`America/New_York` (which has DST), and check `date +%z`, that the guest's
+local time is what the browser makes of the guest's own Unix time (so a guest
+clock a few seconds slow can't fail it at a minute boundary), `date +%Z` (where Chromium gives an abbreviation),
 `/etc/timezone`, `date +%s` (still the browser's Unix time), and the offset of
 `Time.now` in every Ruby (its `checks.localOffset`). They also make the page
 see a zone name the guest doesn't know: in `Asia/Dubai` (+04:00) the guest

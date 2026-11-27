@@ -79,24 +79,22 @@ export async function browserOffset(page: Page): Promise<string> {
   return `${minutes < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}${pad(abs % 60)}`;
 }
 
-/** The browser's local time as HH:MM. */
-export async function browserClock(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const d = new Date();
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  });
-}
-
 /**
  * Checks the guest is in the browser's zone: `date +%z` prints the browser's
- * offset, and local `date +%H:%M` the browser's local time.
+ * offset, and the guest's local time is what the browser makes of the guest's
+ * Unix time. Comparing the guest with itself, rather than with the browser's
+ * clock, keeps a guest clock a few seconds slow (see expectGuestClock) from
+ * failing this at a minute boundary.
  */
 export async function expectGuestZone(page: Page) {
   expect(await firstLineOf(page, "date +%z")).toBe(await browserOffset(page));
-  const before = await browserClock(page);
-  const guest = await firstLineOf(page, "date +%H:%M");
-  // A minute can turn over between reading the two clocks.
-  expect([before, await browserClock(page)]).toContain(guest);
+  const [seconds, local] = (await firstLineOf(page, "date '+%s %Y-%m-%d %H:%M:%S'")).split(/ (.*)/);
+  const want = await page.evaluate((s) => {
+    const d = new Date(Number(s) * 1000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }, seconds);
+  expect(local, `guest Unix time ${seconds}`).toBe(want);
 }
 
 /** Checks the welcome above the prompt names every Ruby in rubies/versions.json. */
