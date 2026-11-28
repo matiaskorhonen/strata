@@ -410,8 +410,12 @@ runs the Playwright end-to-end tests (`tests/e2e/`) against `astro dev`.
 They need the guest image built first, and `pnpm build` too for the
 `network` project (`network.spec.ts`), which runs against the real build,
 `dist/server/wrangler.json`, under `wrangler dev`: allowlist off on port 8787
-and on at 8788, with Turnstile's
-always-pass keys (`tests/e2e/network/*.env`) and `fixture.test` and
+and on at 8788, with Turnstile's always-pass keys (`tests/e2e/network/*.env`).
+Those tests stub Turnstile's widget script and block every other request to
+Cloudflare, and the fixture server answers for `siteverify`, so they don't
+depend on Turnstile; one test, tagged `@real-turnstile`, runs the real widget
+and `siteverify` against a third Worker at 8789 (`real-turnstile.env`, which
+needs the internet). `fixture.test` and
 `other.test` sent to a local fixture server (`TEST_UPSTREAM_OVERRIDES`, a
 test-only var: the host checks still see the name the guest used, though the
 fixture sees its own address as `Host`, so the tests tell requests apart by

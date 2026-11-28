@@ -36,9 +36,9 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "network.spec.ts" },
     // These run against the real build under `wrangler dev` (allowlist off on
-    // 8787, on at 8788) with Turnstile's test keys, and a fixture server
-    // standing in for the outside world. They skip themselves when BASE_URL
-    // is set.
+    // 8787, on at 8788, and the real Turnstile at 8789) with Turnstile's test
+    // keys, and a fixture server standing in for the outside world and, except
+    // at 8789, for siteverify. They skip themselves when BASE_URL is set.
     {
       name: "network",
       use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:8787/" },
@@ -64,5 +64,6 @@ export default defineConfig({
         },
         wranglerDev("open", 8787),
         wranglerDev("allowlist", 8788),
+        wranglerDev("real-turnstile", 8789),
       ],
 });
