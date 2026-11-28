@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { constants, zstdCompress } from "node:zlib";
 import { promisify } from "node:util";
 import { V86 } from "v86";
-import { CLOCK_SERIAL, endsWithPrompt, guests, stripEscapes, syncClock, v86MachineOptions } from "../src/guest.ts";
+import { CONTROL_SERIAL, endsWithPrompt, guests, stripEscapes, syncClock, v86MachineOptions } from "../src/guest.ts";
 import { STATE_MANIFEST_VERSION, sha256Hex } from "../src/state.ts";
 
 const BOOT_TIMEOUT_MS = 15 * 60_000;
@@ -93,13 +93,13 @@ async function run(command) {
 }
 
 /**
- * Sets the guest's clock (and zone, if given) through its strata-clock
+ * Sets the guest's clock (and zone, if given) through its strata-control
  * service, as the page does, and resolves to whether the service acknowledged
  * it.
  */
 async function setClock(ms, timezone) {
   const clock = syncClock({
-    send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, new TextEncoder().encode(line)),
+    send: (line) => emulator.serial_send_bytes(CONTROL_SERIAL, new TextEncoder().encode(line)),
     now: () => ms ?? Date.now(),
     timezone,
     retryMs: 500,
@@ -127,16 +127,16 @@ await run("systemctl is-system-running --wait >/dev/null; dmesg -n 1");
 
 // Drop the page cache so the state is smaller. Do it before setting the
 // clock, so that `date` and what it loads stay cached: after a restore the
-// page holds the prompt until strata-clock has set the clock, and loading
+// page holds the prompt until strata-control has set the clock, and loading
 // `date` over 9p first would make that wait longer.
 await run("sync; echo 3 >/proc/sys/vm/drop_caches");
 
 // The page sets the clock after a restore by writing to the second serial
-// port, so the clock service must be reading it when the state is saved. Set
+// port, so the control service must be reading it when the state is saved. Set
 // a time that can't be the current one, check it took, and set it back.
 const clockFailed = async (why) => {
-  console.error(`strata-clock ${why}; its status:`);
-  console.error(await run("systemctl status --no-pager strata-clock"));
+  console.error(`strata-control ${why}; its status:`);
+  console.error(await run("systemctl status --no-pager strata-control"));
   process.exit(1);
 };
 if (!(await setClock(Date.UTC(2000, 0, 1)))) await clockFailed("did not acknowledge the time");
@@ -174,7 +174,7 @@ if (networkd !== "inactive") {
 }
 console.log(`Network interface: ${nics.join(", ")} (down until "net up")`);
 
-console.log(`strata-clock is running; guest time ${(await run("date +%FT%T%z")).trim()}`);
+console.log(`strata-control is running; guest time ${(await run("date +%FT%T%z")).trim()}`);
 
 await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 clearTimeout(timeout);

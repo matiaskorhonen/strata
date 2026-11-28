@@ -15,7 +15,7 @@ describe("networkOptions", () => {
 });
 
 describe("parseNetReply", () => {
-  it("reads strata-clock's answers and nothing else", () => {
+  it("reads strata-control's answers and nothing else", () => {
     expect(parseNetReply("net ok 192.168.86.100")).toEqual({ ok: true, address: "192.168.86.100" });
     expect(parseNetReply("net ok 192.168.86.100\r")).toEqual({ ok: true, address: "192.168.86.100" });
     expect(parseNetReply("net failed")).toEqual({ ok: false });

@@ -15,8 +15,8 @@ RUN apt-get update --error-on=any && \
     && apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# Zone files for strata-clock, which sets the zone from the page's (see
-# clock/). tzdata leaves /etc/localtime at Etc/UTC, so the image and the saved
+# Zone files for strata-control, which sets the zone from the page's (see
+# control/). tzdata leaves /etc/localtime at Etc/UTC, so the image and the saved
 # state stay in UTC. right/ (leap-second clocks, which make `date` run
 # seconds slow) is a second copy of every zone that nothing here uses.
 RUN rm -rf /usr/share/zoneinfo/right && \
@@ -70,12 +70,13 @@ COPY root.bashrc /root/.bashrc
 COPY console/strata-quiet-console.service /etc/systemd/system/strata-quiet-console.service
 RUN systemctl enable strata-quiet-console.service
 
-# Sets the clock from the time the page sends on the second serial port.
-COPY --chmod=755 clock/strata-clock /usr/local/sbin/strata-clock
-COPY clock/strata-clock.service /etc/systemd/system/strata-clock.service
-RUN systemctl enable strata-clock.service
+# The page's control service: clock, zone, network and console size, from
+# lines the page sends on the second serial port.
+COPY --chmod=755 control/strata-control /usr/local/sbin/strata-control
+COPY control/strata-control.service /etc/systemd/system/strata-control.service
+RUN systemctl enable strata-control.service
 
-# Networking, brought up by strata-clock on "net up" from the page (see the
+# Networking, brought up by strata-control on "net up" from the page (see the
 # README's "Networking"). systemd-networkd is in the systemd package; keep it
 # disabled so DHCP runs after a restore, not while the state is saved. netbase
 # is /etc/protocols and /etc/services, without which old Rubies' TCPsocket

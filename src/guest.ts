@@ -44,7 +44,7 @@ export function v86MachineOptions(guest: GuestConfig) {
     bzimage_initrd_from_filesystem: true,
     cmdline: guest.cmdline,
     // The second serial port (ttyS1) carries the host's time to the guest's
-    // strata-clock service; see clockLine().
+    // strata-control service; see clockLine().
     uart1: true,
     // A virtio NIC, behind v86's fetch backend on the page (see
     // networkOptions()); the state builder has the NIC but no backend. Keep
@@ -58,16 +58,28 @@ export function v86MachineOptions(guest: GuestConfig) {
   };
 }
 
-/** v86's number for the serial port that carries the clock (COM2, ttyS1 in the guest). */
-export const CLOCK_SERIAL = 1;
+/** v86's number for the serial port that carries strata-control (COM2, ttyS1 in the guest). */
+export const CONTROL_SERIAL = 1;
 
 /**
- * The line to write to the clock port to set the guest's clock to `ms` (Unix
- * milliseconds). The guest's strata-clock service reads Unix seconds, one per
+ * The line to write to the control port to set the guest's clock to `ms` (Unix
+ * milliseconds). The guest's strata-control service reads Unix seconds, one per
  * line, runs `date -s` with each and answers `ok <seconds>`; see syncClock().
  */
 export function clockLine(ms: number): string {
   return `${(ms / 1000).toFixed(3)}\n`;
+}
+
+/**
+ * The line to write to the control port to tell the guest its terminal is `cols`
+ * by `rows`. strata-control sets the serial console's window size from it (a
+ * serial line has no other way to learn it), which sends SIGWINCH to the
+ * program in the foreground. It doesn't answer. Undefined for a size the
+ * service would ignore.
+ */
+export function sizeLine(cols: number, rows: number): string | undefined {
+  const ok = (n: number) => Number.isInteger(n) && n >= 1 && n <= 999;
+  return ok(cols) && ok(rows) ? `size ${cols} ${rows}\n` : undefined;
 }
 
 /**
@@ -85,13 +97,13 @@ export function networkOptions(root: string) {
   };
 }
 
-/** The line that asks strata-clock to bring the network up; see parseNetReply(). */
+/** The line that asks strata-control to bring the network up; see parseNetReply(). */
 export const NET_UP_LINE = "net up\n";
 
 export type NetReply = { ok: true; address: string } | { ok: false };
 
 /**
- * strata-clock's answer to `net up` (`net ok <address>` or `net failed`), or
+ * strata-control's answer to `net up` (`net ok <address>` or `net failed`), or
  * undefined if `line` isn't one.
  */
 export function parseNetReply(line: string): NetReply | undefined {
@@ -103,16 +115,16 @@ export function parseNetReply(line: string): NetReply | undefined {
 }
 
 export interface NetUpOptions {
-  /** Writes a line to the guest's clock port. */
+  /** Writes a line to the guest's control port. */
   send(line: string): void;
-  /** How long to wait for strata-clock's answer (it gives DHCP 30 s). */
+  /** How long to wait for strata-control's answer (it gives DHCP 30 s). */
   timeoutMs?: number;
   setTimeout?: (cb: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
 }
 
 /**
- * Asks strata-clock to bring the network up (`net up`), once the clock is
+ * Asks strata-control to bring the network up (`net up`), once the clock is
  * set, and resolves to its answer, or undefined if none came in time.
  */
 export function netUp({
@@ -149,9 +161,9 @@ export function netUp({
 }
 
 /**
- * What an IANA zone name may look like on the clock port: letters, digits and
+ * What an IANA zone name may look like on the control port: letters, digits and
  * `_+-` in `/`-separated parts. No dots, so no `..`, and no leading `/`, so
- * the guest can only ever look below its zoneinfo directory. strata-clock
+ * the guest can only ever look below its zoneinfo directory. strata-control
  * checks the same, and that the zone file exists.
  */
 const ZONE_NAME = /^[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*$/;
@@ -181,11 +193,11 @@ export function formatUtcOffset(minutes: number): string {
 }
 
 /**
- * The line to write to the clock port to put the guest in time zone `zone`,
+ * The line to write to the control port to put the guest in time zone `zone`,
  * e.g. `tz Europe/Helsinki`, or with the browser's current UTC offset,
  * `tz Europe/Helsinki +0200`.
  *
- * strata-clock uses the zone if it has its zone file. If not, and the offset
+ * strata-control uses the zone if it has its zone file. If not, and the offset
  * is a whole number of hours, it uses the matching fixed-offset `Etc/GMT±N`
  * zone (no DST); failing that, UTC. It answers `tz ok <zone it used>`, or
  * `tz unknown` for UTC as a fallback.
@@ -202,7 +214,7 @@ export function timezoneLine(zone: string | undefined, utcOffsetMinutes?: number
 }
 
 export interface ClockSyncOptions {
-  /** Writes a line to the guest's clock port. */
+  /** Writes a line to the guest's control port. */
   send(line: string): void;
   /** The time to send, in Unix milliseconds; read again for every attempt. */
   now(): number;
@@ -243,15 +255,15 @@ export interface ClockSyncOptions {
 }
 
 export interface ClockSync {
-  /** Feed every byte the guest writes to the clock port. */
+  /** Feed every byte the guest writes to the control port. */
   push(byte: number): void;
   /** True once the guest has acknowledged a time, false if it never did. */
   done: Promise<boolean>;
 }
 
 /**
- * Sets the guest's clock (and, with `timezone`, its zone) over its clock port
- * and waits for strata-clock to say so: it answers each time it sets the clock
+ * Sets the guest's clock (and, with `timezone`, its zone) over its control port
+ * and waits for strata-control to say so: it answers each time it sets the clock
  * with `ok <seconds>`.
  *
  * Until the guest first answers, sends the current time again every

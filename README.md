@@ -48,7 +48,7 @@ which runs, in order:
 | `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
 | `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
-| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's clock service is listening and answering (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
+| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's control service is listening and answering (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks (see [Type checking](#type-checking)) and runs `astro build`: the prerendered pages, `public/` and the client bundles (in `_astro/`) go to `dist/client/`, and the Worker with its generated `wrangler.json` to `dist/server/`. |
 
 Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a
@@ -110,7 +110,7 @@ The guest's clock and time zone are set from the browser's:
   was saved at, and the kernel only reads the RTC at boot. So the machine has a
   second serial port (`uart1` in `v86MachineOptions`, `/dev/ttyS1` in the
   guest), and the page writes `Date.now()` to it, as Unix seconds on one line.
-  A systemd service in the guest, `strata-clock` (`images/debian/clock/`),
+  A systemd service in the guest, `strata-control` (`images/debian/control/`),
   reads lines from `/dev/ttyS1` with echo off, runs `date -s` with each and
   answers `ok <seconds>` on the same port. Nothing is typed into the shell.
 - The image and the saved state are in UTC. Before each time line, the page
@@ -184,6 +184,24 @@ current time and checks that both `date +%z` and the running shell's
 the state is saved in UTC. It drops the page cache before this rather than
 after, so `date`, `ln` and the UTC zone file are already in the guest's memory
 after a restore.
+
+### The terminal's size
+
+The terminal fills the window, less the home page's margins, and ghostty-web's
+`FitAddon` refits its grid whenever the window changes size. The guest's shell
+is on a serial port, though, which has no way to learn that size: left alone,
+`/dev/ttyS0` has no window size set and programs wrap at a width that has nothing to
+do with the window. So the page also sends `size <cols> <rows>` (`sizeLine()`
+in `src/guest.ts`) to `strata-control` on the control port, which runs
+`stty -F /dev/ttyS0 cols <cols> rows <rows>`. That sets the console's window
+size and sends `SIGWINCH` to whatever is in the foreground, so readline and
+full-screen programs redraw for it. The service doesn't answer, and ignores
+anything but two whole numbers from 1 to 999.
+
+The page sends it once the clock is set (so the service is known to be
+listening, and before `net up`, which can hold the port for up to 30 s), then
+100 ms after each refit, skipping a size it has already sent. Lines already on
+the screen aren't rewrapped when the window narrows.
 
 ### Networking
 
@@ -277,7 +295,7 @@ the guest sees the `401`, and the page notes it in the corner and renews.
 (`images/debian/network/`), but disabled, so DHCP never runs at build time or
 while the state is saved: a restored guest would otherwise keep a lease from
 the build. Once the page has set the clock (see above), it writes `net up` to
-the same port, and `strata-clock` starts `systemd-networkd` (or restarts it
+the same port, and `strata-control` starts `systemd-networkd` (or restarts it
 if it's already running: `networkctl reconfigure` needs D-Bus, which the
 guest doesn't have), waits for an address with
 `systemd-networkd-wait-online` (30 s at most), points `/etc/resolv.conf` at
@@ -371,8 +389,8 @@ pnpm test
 ```
 
 runs the Vitest unit tests (`tests/unit/`) and the Worker's integration
-tests (`tests/integration/`), with the config in `vitest.config.ts`. `strata-clock.test.ts` runs the guest's
-`strata-clock` script on the host, with a temporary directory for `/`, a stub
+tests (`tests/integration/`), with the config in `vitest.config.ts`. `strata-control.test.ts` runs the guest's
+`strata-control` script on the host, with a temporary directory for `/`, a stub
 `date`, and stubs for `systemctl` and `systemd-networkd-wait-online` that
 hand out a fake lease. The `worker-*`
 tests cover session signing and checking (valid, expired, tampered,
@@ -663,7 +681,7 @@ notes on each version's patches, extensions and bugs are in
 
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
-images/debian/clock/       Guest service that sets the clock from the second serial port
+images/debian/control/     Guest service the page drives over the second serial port: clock, zone, network, terminal size
 images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
