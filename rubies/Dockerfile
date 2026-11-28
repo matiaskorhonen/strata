@@ -66,7 +66,7 @@ RUN --mount=type=tmpfs,target=/usr/src/build \
     mkdir -p "$prefix/bin" "$prefix/lib/ruby" "$prefix/man/man1" && \
     make install && \
     strip "$prefix/bin/ruby" && \
-    rm -f "$prefix"/lib/ruby/*/libruby.a && \
+    find "$prefix/lib" -name libruby.a -delete && \
     cp -R sample "$prefix/sample"
 
 FROM ${BASE_IMAGE} AS ruby

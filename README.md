@@ -534,6 +534,7 @@ It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 | 0.95 | December 1995 | The first public release. |
 | 1.0-961225 | December 1996 | The first 1.0. |
 | 1.2.6 | July 1999 | The last of 1.2, the first stable line after 1.0. |
+| 1.4.6 | August 2000 | The last of 1.4. |
 
 `pnpm build:image` builds each one and copies `/opt/ruby/<version>/` and the
 `ruby-<version>` symlink out of its image into `build/rubies/`, which the guest's
@@ -548,10 +549,11 @@ links against, about 450 KiB, or just the binary once another Ruby has run):
 | 0.95 | 58 | 434 KiB | 164 KiB | 580 KiB |
 | 1.0-961225 | 79 | 733 KiB | 277 KiB | 605 KiB |
 | 1.2.6 | 136 | 1,290 KiB | 451 KiB | 690 KiB |
+| 1.4.6 | 158 | 1,653 KiB | 570 KiB | 725 KiB |
 
 An extension is fetched the first time a script `require`s it (8 KiB for
 1.0's `md5`, 21 KiB for its `socket`), and from 1.2, a library from the
-standard library (`lib/ruby/*.rb`) the first time a script `require`s it.
+standard library (`lib/ruby/*.rb`, or `lib/ruby/1.4/*.rb` from 1.4) the first time a script `require`s it.
 
 ```bash
 pnpm build:ruby
@@ -720,6 +722,27 @@ links both names. Every case passes once `-fwrapv` is set (`bignum 8` failed
 without it), so `knownTestFailures` is empty. Ctrl-C raises `Interrupt`, as
 in 1.0, so `checks.interruptStatus` is 1, and 1.0's uninterruptible empty
 `loop do end` is still there.
+
+#### Ruby 1.4.6
+
+The patches in `patches/ruby-1.4.6/`, the same two as 1.2.6's:
+
+| Patch | Why |
+| --- | --- |
+| `0001-io-glibc-read-data-pending` | As for 1.0 (all-ruby's `glibc-stdio`). |
+| `0002-error-glibc-sys-nerr` | As for 1.0. 1.4 skips `extern int sys_nerr;` when `sys_nerr` is a macro, as on Cygwin, so the glibc constant goes before that test. all-ruby's FreeBSD-only equivalent is `error-sysnerr2` (to 1.4.2) and `error-sysnerr3`. |
+
+1.4 versions its library directory: libraries go in `lib/ruby/1.4/` (63 in
+the top level, 83 files with `cgi/`, `irb/` and `net/`) and extensions in
+`lib/ruby/1.4/i686-linux/`: `etc`, `fcntl`, `md5`, `nkf` (which replaced
+`kconv`), `pty`, `sdbm`, `socket` and `tkutil`. `curses`, `dbm`, `gdbm`,
+`readline` and `tcltklib` are skipped for want of their headers. The
+extensions link only against libc.
+
+`sample/test.rb` passes in full. `sample/sieve.rb` no longer counts 1 as a
+prime, so its expected output starts at 2. Ctrl-C and the empty
+`loop do end` behave as in 1.2.6. `TCPsocket` is now `TCPSocket` (the old
+name still works), and `checks.http` uses the new one.
 
 ## Layout
 
