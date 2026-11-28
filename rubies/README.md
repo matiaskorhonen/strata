@@ -40,7 +40,11 @@ Everything about a version is in its `rubies/versions.json` entry, which
    describe the patches and anything else odd about the version in a section
    of its own below.
 3. Run `pnpm test:ruby <version>` until it passes, then `pnpm build:image` and
-   `pnpm test:e2e`, which pick it up automatically.
+   `pnpm test:e2e`, which pick it up automatically. On Apple silicon,
+   `test:ruby` runs under qemu-user, which maps the program below 2 GiB, so
+   it can pass where CI and the guest (with the heap at `0xb7…`) crash on
+   code that treats addresses as signed (see Ruby 1.2.6's `0003`). Try
+   anything suspicious in the guest too.
 
 ## Shared build settings
 
@@ -184,6 +188,7 @@ The patches in `rubies/patches/1.2.6/`:
 | --- | --- |
 | `0001-io-glibc-read-data-pending` | As for 1.0 (all-ruby's `glibc-stdio`). |
 | `0002-error-glibc-sys-nerr` | As for 1.0: `error.c` still sizes its `Errno` table with `sys_nerr`. all-ruby's FreeBSD-only equivalent is `error-sysnerr2`. |
+| `0003-st-unsigned-numhash` | Not in all-ruby. `st.c` hashes a numeric key with `n % modulus` on a signed `int`, and `Marshal` keys its tables by object address, so once the heap is above 2 GiB the bucket index is negative and the table is written out of bounds. `Marshal.dump` of a `Float` or any non-empty `String` crashed with a segfault. It now hashes the key as unsigned, as 1.4's `numhash()` does. |
 
 Not patched: 1.1b9_19 and later use `<stdarg.h>` themselves, so there's no
 varargs conversion, and `glob.c` includes `<alloca.h>` when `configure` finds
@@ -198,10 +203,17 @@ Like 1.0's, the extensions link only against libc.
 1.2's `sample/test.rb` runs `./miniruby`, the interpreter `make` builds
 before the extensions, where 1.0's ran `./ruby`, so `scripts/test-ruby.mjs`
 links both names. Every case passes with `-fwrapv` in `CC` (`bignum 8`
-failed without it; see
-[Shared build settings](#shared-build-settings)), so `knownTestFailures` is empty. Ctrl-C raises `Interrupt`, as
-in 1.0, so `checks.interruptStatus` is 1, and 1.0's uninterruptible empty
+failed without it; see [Shared build settings](#shared-build-settings)) and
+`0003`, so `knownTestFailures` is empty. Ctrl-C raises `Interrupt`, as in
+1.0, so `checks.interruptStatus` is 1, and 1.0's uninterruptible empty
 `loop do end` is still there.
+
+`0003` only matters where the heap is above 2 GiB: in the guest, whose
+3 GiB user address space puts it at `0xb7…`, and on CI, where the 32-bit
+container runs natively on an x86_64 kernel. Under emulation, as on Apple
+silicon, qemu-user maps the program low, so `pnpm test:ruby` passes there
+without it; CI's run is the one that catches this kind of bug. (`test.rb`'s
+`marshal` case crashed at line 922.)
 
 ## Ruby 1.4.6
 
