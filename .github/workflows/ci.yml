@@ -224,7 +224,7 @@ jobs:
           curl -fsSI "${SITE_URL%/}/images/debian/state.bin.zst" | grep -qi '^etag:' ||
             { echo "::error::state.bin.zst has no ETag; repeat visits would download it again"; exit 1; }
           # The Astro endpoint answers /session: 200 with the Turnstile site key, or
-          # 503 until networking's keys and secrets are set (see the README).
+          # 503 until networking's keys and secrets are set (see docs/networking.md).
           status=$(curl -s -o /dev/null -w '%{http_code}' "${SITE_URL%/}/session")
           echo "/session: $status"
           case $status in

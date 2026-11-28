@@ -1,7 +1,7 @@
 // @ts-check
 // The pages in src/pages/ are prerendered to static files; only the
 // endpoints that say `prerender = false` (/session and /proxy) run in the
-// Worker. See "Development" and "Networking" in the README.
+// Worker. See "Running locally" in the README, and docs/networking.md.
 import cloudflare from "@astrojs/cloudflare";
 import { defineConfig } from "astro/config";
 

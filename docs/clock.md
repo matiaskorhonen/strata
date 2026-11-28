@@ -1,0 +1,22 @@
+# The guest's clock
+
+The guest takes its clock and time zone from the browser:
+
+- On a cold boot, the kernel reads the time from v86's RTC, which starts at the host's time.
+- After a restore, the RTC and the kernel's clock both hold the time the state was saved at, and the kernel only reads the RTC at boot. So the machine has a second serial port (`uart1` in `v86MachineOptions`, `/dev/ttyS1` in the guest), and the page writes `Date.now()` to it, as Unix seconds to the millisecond on one line. A systemd service in the guest, [`strata-control`](control-service.md) (`images/debian/control/`), reads lines from `/dev/ttyS1` with echo off, runs `date -s` with each and answers `ok <seconds>` on the same port. Nothing is typed into the shell.
+- The image and the saved state are in UTC. Before each time line, the page sends the browser's IANA zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`) and its current UTC offset as `tz <zone> <offset>`, e.g. `tz Asia/Kolkata +0530` (`timezoneLine()` in `src/guest.ts`). The service points `/etc/localtime` at `/usr/share/zoneinfo/<zone>`, writes `/etc/timezone` and answers `tz ok <zone>`. `TZ` stays unset, so glibc reads `/etc/localtime`, and rechecks it on every `localtime()` call: new processes, the bundled Rubies and the shell that was already running at the prompt (bash's `printf '%(%z)T'`) all see the new zone straight away, without logging in again.
+
+The page does this both after a restore and on a cold boot (once the first prompt is up, so the service is listening), and holds the welcome, the prompt and anything typed until the `ok` arrives (`syncClock()` in `src/guest.ts`), sending the zone and time again every second until it does, and giving up after ten tries. The service handles lines in order, so the `ok` for the time also means the zone line before it has been dealt with. Without the wait, the first command could run before the clock was set: `date` itself may have to come over 9p, and on a slow network a `date +%s` typed at the prompt could beat the service's `date -s` to it.
+
+A late `ok` means a slow clock, since the guest sets the time on the line when it gets to it, and on a slow machine the first `ok` after a restore can take seconds while `ln` and `date` load. Meanwhile the resends queue up, each further behind. So once the guest has answered anything, the page stops resending on a timer and waits for the `ok` to the last line it sent; if that comes more than 2 s after the time on it (`maxLagMs`), it sends the time again at once, within the same ten lines. If no `ok` comes for ten seconds, it settles for the last one. Under 12x CPU throttling in Chromium, this keeps the guest within about a second of the browser, where the first `ok` had left it 8 to 20 s slow.
+
+Zone names are checked at both ends, and anything else on the port is ignored, so a bad line never stops the ones after it from being applied:
+
+- The page sends `-` instead of the name if the browser reports no zone, or one that isn't `/`-separated parts of `[A-Za-z0-9_+-]` (no dots, so no `..`, and no leading `/`).
+- The service checks the same, and that `/usr/share/zoneinfo/<zone>` is a readable file.
+- If the zone fails those checks, for example a zone newer than the image's `tzdata`, the service falls back to the offset. For a whole number of hours it uses the fixed-offset `Etc/GMT` zone, whose sign is the POSIX one, the opposite of the offset's: `+0400` becomes `Etc/GMT-4`, and `+0000` becomes `Etc/UTC`. These exist from `-1200` to `+1400`, and have no DST, so the guest keeps the offset the page loaded with even if the clocks change.
+- If there's no Etc zone for the offset (a fraction of an hour, as in India or Nepal, or anything malformed), the service sets UTC and answers `tz unknown`.
+
+The zone files come from Debian's `tzdata`, without its leap-second copies in `right/`. A visitor downloads only their own zone file, since 9p fetches files when they're opened; the rest cost about 38 KB of `fs.json` (9 KB compressed).
+
+The service has to be waiting on the port when the state is saved, so `build-state.mjs` checks it before saving: it sends 2000-01-01, waits for the answer and for `date` to say 2000, then sends `tz Asia/Kolkata` with the current time and checks that both `date +%z` and the running shell's `printf '%(%z)T'` say `+0530`, then sends `tz UTC` and checks for `+0000`, so the state is saved in UTC. It drops the page cache before this rather than after, so `date`, `ln` and the UTC zone file are already in the guest's memory after a restore.

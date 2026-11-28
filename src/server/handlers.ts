@@ -1,7 +1,7 @@
 // What /session and /proxy do, as plain (Request, Env) => Response functions:
 // src/pages/session.ts and src/pages/proxy.ts are thin Astro endpoints around
 // them, and tests/integration/worker.ts runs them without Astro. See
-// "Networking" in the README.
+// docs/networking.md.
 import * as v from "valibot";
 import { DOH_URL, dohResolver } from "./dns";
 import { parseAllowedHosts } from "./hosts";

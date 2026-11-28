@@ -3,7 +3,7 @@
 // the /session and /proxy endpoints in src/pages/ and the 404 page. `astro
 // build` writes the deployable config to dist/server/wrangler.json, with these
 // settings and the assets in dist/client/. Cache headers are in
-// public/_headers. See "Deployment" and "Networking" in the README.
+// public/_headers. See "Deployment" in the README, and docs/networking.md.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "strata",

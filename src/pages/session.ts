@@ -1,5 +1,5 @@
 // GET: the Turnstile site key. POST: a Turnstile token for a session cookie.
-// Anything else is a 405 from handleSession. See "Networking" in the README.
+// Anything else is a 405 from handleSession. See docs/networking.md.
 import type { APIRoute } from "astro";
 import { env } from "cloudflare:workers";
 import { handleSession } from "../server/handlers";

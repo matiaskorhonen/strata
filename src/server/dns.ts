@@ -1,6 +1,6 @@
 // Resolves a target's hostname before the proxy fetches it, and refuses it if
 // any address is private, loopback, link-local or otherwise not on the public
-// Internet. See "Allowlist" in the README.
+// Internet. See "DNS checks" in docs/networking.md.
 import * as v from "valibot";
 
 /** Cloudflare's DNS over HTTPS, JSON API. */

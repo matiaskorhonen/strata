@@ -90,8 +90,8 @@ COPY control/strata-control.service /etc/systemd/system/strata-control.service
 RUN systemctl enable strata-control.service && \
     mkdir -p /root/work
 
-# Networking, brought up by strata-control on "net up" from the page (see the
-# README's "Networking"). systemd-networkd is in the systemd package; keep it
+# Networking, brought up by strata-control on "net up" from the page (see
+# docs/networking.md). systemd-networkd is in the systemd package; keep it
 # disabled so DHCP runs after a restore, not while the state is saved. netbase
 # is /etc/protocols and /etc/services, without which old Rubies' TCPsocket
 # fails with "no such proto tcp".

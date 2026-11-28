@@ -1,6 +1,6 @@
 // The page's half of guest networking: a Turnstile challenge, solved before
 // boot, buys a session cookie from the Worker's /session, which /proxy then
-// requires. See "Networking" in the README.
+// requires. See docs/networking.md.
 import * as v from "valibot";
 
 /** Renew this long before the session runs out. */

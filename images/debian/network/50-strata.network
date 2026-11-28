@@ -1,5 +1,5 @@
-# The virtio NIC that v86's fetch backend sits behind (see "Networking" in the
-# README). systemd-networkd is disabled in the image, so nothing here runs at
+# The virtio NIC that v86's fetch backend sits behind (see docs/networking.md).
+# systemd-networkd is disabled in the image, so nothing here runs at
 # boot or while the state is saved: strata-control starts it when the page
 # sends "net up", which asks v86's built-in DHCP server for an address.
 [Match]

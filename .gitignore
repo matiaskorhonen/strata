@@ -13,5 +13,5 @@ playwright-report/
 # Astro's generated types, and the Worker's from `wrangler types`
 .astro/
 worker-configuration.d.ts
-# Local vars and secrets for `astro dev` (see "Networking" in the README)
+# Local vars and secrets for `astro dev` (see docs/networking.md)
 .dev.vars*

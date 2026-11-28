@@ -1,4 +1,4 @@
-// Which URLs the proxy will fetch. See "Networking" in the README.
+// Which URLs the proxy will fetch. See docs/networking.md.
 
 export type TargetCheck = { ok: true; url: URL } | { ok: false; reason: string };
 
