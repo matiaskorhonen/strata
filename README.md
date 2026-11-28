@@ -27,7 +27,7 @@ warning and cold boots instead.
 - [Docker](https://docs.docker.com/get-docker/) with support for `linux/386`
   images. On Apple Silicon, Docker Desktop runs these under emulation, so the
   first image build is slow (around 20 minutes; later builds reuse the cache).
-- Node.js 24.21.0 (see `.node-version`).
+- Node.js 24 (CI uses the exact version in `.node-version`).
 - pnpm 12.4.1 (pinned via `packageManager`; `corepack enable` picks it up).
 
 Python is not needed on the host: the v86 image tools run in a pinned Python
@@ -45,7 +45,7 @@ which runs, in order:
 
 | Script | What it does |
 | --- | --- |
-| `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
+| `pnpm install --frozen-lockfile` | Installs the npm dependencies at the versions in `pnpm-lock.yaml`. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
 | `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
 | `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's control service is listening and answering (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
@@ -764,25 +764,18 @@ v86.lock.json              Pinned v86 commit and checksums of fetched files
 
 ## Pinned versions
 
-| Component | Version |
-| --- | --- |
-| v86 (npm, `v86.wasm` and `libv86.mjs`) | `0.5.476` (built from [`9457e7a`](https://github.com/copy/v86/commit/9457e7a2f6890f3133bb6ac0f749e588f63c4c36)) |
-| v86 `tools/fs2json.py`, `tools/copy-to-sha256.py` | v86 commit `9457e7a2f6890f3133bb6ac0f749e588f63c4c36` |
-| SeaBIOS image (`bios/seabios.bin`) | v86 commit `9457e7a…`, SHA-256 `73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98` |
-| VGA BIOS image (`bios/vgabios.bin`) | v86 commit `9457e7a…`, SHA-256 `a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880` |
-| ghostty-web | `0.4.0` |
-| Wrangler (Cloudflare Workers CLI) | `4.168.0` |
-| Valibot (JSON shape checks in the Worker, the page and the scripts) | `1.5.0` |
-| Terminal font (`@fontsource/monaspace-neon`) | `5.3.0` (Monaspace Neon) |
-| Guest base image | `i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f` |
-| Guest kernel | `linux-image-686` from bookworm at build time (6.1.0-56-686 when last built) |
-| Ruby build base image | `i386/debian:bookworm@sha256:d7b4cda12aec9a2cca14c6720f4825664673e75caf70d6637d8553d166854703` (GCC 12.2, bison 3.8 from bookworm at build time) |
-| Ruby 0.95 tarball | `ruby-0.95.tar.gz` from `cache.ruby-lang.org/pub/ruby/1.0/`, SHA-256 `8e549bfeaa8c93431115d5f818251ff12fab4b4b0bf64c71f77ceb67ce506f68` |
-| Ruby 1.0-961225 tarball | `ruby-1.0-961225.tar.gz` from `cache.ruby-lang.org/pub/ruby/1.0/`, SHA-256 `8d8f0775744c1da45601f53a3c3c296b374a7cb41c15ee1dde92110a64ec01d9` |
-| Python for image tools | `python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b` |
-| Node.js / pnpm | 24.21.0 / 12.4.1 |
-| Astro / `@astrojs/cloudflare` | 7.4.13 / 14.4.9 |
-| Vitest / Playwright / TypeScript | 5.1.2 / 1.65.1 / 7.0.2 |
+npm dependencies are locked by `pnpm-lock.yaml`, and Node and pnpm by
+`.node-version` and `packageManager`. `package.json` uses ranges for everything
+except v86 and the two pre-1.0 terminal packages. v86 stays exact because the
+saved state and `v86.lock.json` both depend on its version: the lock file pins
+the commit the npm package was built from and the checksums of the BIOS images
+and image tools fetched from it. Ruby tarballs are pinned by SHA-256 in
+`rubies/versions.json`, the guest and Ruby build base images by digest in
+`images/debian/Dockerfile` and `rubies/Dockerfile`, and the Python image for
+the v86 tools by digest in `scripts/build-image.mjs`.
+
+The guest kernel isn't pinned: it's whatever `linux-image-686` bookworm has at
+build time.
 
 To update v86, bump the npm version, set `commit` in `v86.lock.json` to the
 commit in the package's version string (`npm view v86 version`), and update the
