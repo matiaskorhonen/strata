@@ -98,7 +98,7 @@ BASE_URL=http://localhost:8787/ pnpm test:e2e
 
 ## Continuous integration
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, on x86_64 runners, where `linux/386` containers run natively (the workflow fails if a QEMU handler for i386 is registered). The `image` job runs on `ubuntu-24.04` rather than `ubuntu-latest`: on the Ubuntu 26.04 runner image, Docker's seccomp profile makes `socket()` fail for i386 binaries, so `apt-get update` can't reach the mirrors. `pnpm/setup` installs Node from `.node-version` and pnpm from `packageManager`, runs a frozen-lockfile `pnpm install`, and caches the pnpm store. There are three jobs:
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, in three jobs:
 
 | Job | Steps |
 | --- | --- |
@@ -106,11 +106,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every
 | `image` | `pnpm fetch:v86`, `pnpm test:ruby`, `pnpm build:image` (including the saved state), `pnpm build`, the integration tests again against the built Worker, then `pnpm test:e2e` in Chromium. On pushes to `main`, uploads `dist/` as the `dist` artifact. |
 | `deploy` | Pushes to `main` only, after `check` and `image` pass: deploys the `dist` artifact to Cloudflare Workers, then smoke checks the live site (see [Deployment](#deployment)). |
 
-The `image` job caches Docker layers in the GitHub Actions cache, so an unchanged guest image and Rubies aren't rebuilt from scratch. The build scripts do this when `STRATA_DOCKER_CACHE` is set to a cache backend such as `type=gha`: they then build with `docker buildx build` (on the builder named by `BUILDX_BUILDER`) with `--cache-from`/`--cache-to`, a scope per image, and `--load`. Unset (the default locally), they run a plain `docker build`. CI uses a `docker-container` buildx builder, since the default `docker` driver on its runners can't export a cache.
-
-The job also caches the 9p conversion (`fs.json`, `flat/` and `build/images/debian/conversion.json`), keyed on the conversion key described under `pnpm build:image`. It restores the newest one before the build, and saves a new one only when the conversion actually ran. The saved state is still rebuilt on every run, which also checks that the image boots.
-
-Both Dockerfiles run `apt-get update --error-on=any`, so an unreachable or changed bookworm mirror fails at the fetch with the mirror's error rather than later as a missing package. When the e2e tests fail, the Playwright HTML report and traces are uploaded as the `playwright-report` artifact.
+The `image` job caches Docker layers and the 9p conversion, so an unchanged guest image isn't rebuilt from scratch; the saved state is rebuilt every run. When the e2e tests fail, the Playwright report and traces are uploaded as the `playwright-report` artifact.
 
 ## Deployment
 
