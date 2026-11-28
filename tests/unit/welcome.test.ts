@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import versions from "../../rubies/versions.json";
+import { loadVersions } from "../../scripts/rubies.ts";
 import { welcomeText } from "../../src/rubies";
 import { stripEscapes } from "../../src/guest";
 
@@ -52,11 +52,10 @@ describe("welcomeText", () => {
     expect(text.replaceAll("\r\n", "")).not.toMatch(/[\r\n]/);
   });
 
-  it("names every version in rubies/versions.json", () => {
-    const text = stripEscapes(
-      welcomeText(Object.entries(versions).map(([version, entry]) => ({ version, ...entry }))),
-    );
-    for (const [version, { released }] of Object.entries(versions)) {
+  it("names every version in rubies/versions.toml", () => {
+    const versions = loadVersions();
+    const text = stripEscapes(welcomeText(versions));
+    for (const { version, released } of versions) {
       expect(text).toContain(`ruby-${version}  `);
       expect(text).toContain(released);
     }

@@ -1,0 +1,579 @@
+# The historic Rubies, oldest first: where each tarball comes from, the
+# version-specific data the smoke tests (scripts/test-ruby.mjs) and the
+# browser tests (tests/e2e/ruby.spec.ts) run, notes on what's odd about it,
+# and what each patch in rubies/patches/<version>/ is for. scripts/rubies.ts
+# loads and validates it; the fields and the rules for the Markdown in
+# `notes` and `why` are in rubies/README.md.
+
+[[ruby]]
+version = "0.49"
+released = 1994-07-18
+url = "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-0.49.tar.gz"
+sha256 = "4ad1b6c76b19a04231598ecdf6a1ecf4ff1a32da48f6889a77d7b62c0b7ebde2"
+testSuite = false
+
+notes = '''
+The oldest Ruby in all-ruby, from 18 July 1994, 17 months before the first
+public release. It's Ruby before most of what makes it look like Ruby:
+constants are spelt `%name` and `true` is `%TRUE`, the arguments are
+`$ARGV`, the version is `$VERSION`, exceptions are caught with
+`protect ... resque ... end`. There is no `ext/` or `lib/`: sockets are
+built into the interpreter (as `dbm` would be, given `<ndbm.h>`), so the
+install is just `bin/ruby`.
+
+Unlike the bugs left alone in 0.95 and 1.0, `0009` is patched because it
+takes down the interpreter on the most common mistake there is, a misspelt
+method name, including any method 0.49 doesn't have yet (`File.open`,
+`Integer()`).
+
+`sample/test.rb` only prints its arguments, so `testSuite` is `false`, and
+the samples are the only checks of the interpreter beyond `-e`. One bug
+matters for `checks.http`: `TCPsocket.open` stores a numeric port without
+`htons()`, so `TCPsocket.open(host, 80)` connects to port 20480 and hangs.
+A service name goes through `getservbyname()`, which returns it in network
+order, so the check opens `"http"` (which needs `/etc/services`, from the
+guest's `netbase`). Ctrl-C kills it with SIGINT, as for 0.95.
+'''
+
+[ruby.checks]
+oneLiner = { code = 'print("Hello from Ruby ", $VERSION, "\n")', output = "Hello from Ruby 0.49\n" }
+busyLoop = 'while %TRUE; end'
+localOffset = 'print(Time.now.strftime("%z"), "\n")'
+http = 's = TCPsocket.open($ARGV[0], "http"); s.write("GET " + $ARGV[1] + " HTTP/1.0\r\nHost: " + $ARGV[0] + "\r\n\r\n"); while line = s.gets; print(line); end'
+
+[ruby.checks.stdin]
+script = '''
+def fact(n)
+  if n == 0
+    1
+  else
+    n * fact(n - 1)
+  end
+end
+print(fact(30), "\n")
+'''
+output = "265252859812191058636308480000000"
+
+[[ruby.checks.samples]]
+script = "fib.rb"
+output = "6765\n"
+
+[[ruby.checks.samples]]
+script = "case.rb"
+output = "3..5\n"
+
+[[ruby.checks.samples]]
+script = "const.rb"
+output = "1234\n1268\n"
+
+[[ruby.patches]]
+file = "0001-convert-varargs-to-stdarg.patch"
+sameAs = "0.95"
+
+[[ruby.patches]]
+file = "0002-include-errno-h.patch"
+sameAs = "0.95"
+upstream = "ruby-errno3"
+
+[[ruby.patches]]
+file = "0003-error-declare-error.patch"
+why = '''
+`yyerror()` calls `Error()` before its definition, which the conversion
+made variadic, so the implicit declaration no longer matches. It's now
+declared first, as `int`.
+'''
+upstream = "error-error2"
+upstreamNote = "It declares `Error()` `void`, which still conflicts."
+
+[[ruby.patches]]
+file = "0004-struct-va-end-args.patch"
+why = '''
+`struct_new()` calls `va_end(vargs)` on a variable that doesn't exist,
+which `<varargs.h>` ignored.
+'''
+upstream = "struct-va_end2"
+
+[[ruby.patches]]
+file = "0005-time-include-time-h.patch"
+why = '''
+`time.c` uses `localtime()`, `gmtime()` and `strftime()` without
+`<time.h>`. Harmless on i386, and GCC 12 only warns, but GCC 14 rejects it.
+'''
+upstream = "time-time2"
+
+[[ruby.patches]]
+file = "0006-io-glibc-read-pending.patch"
+why = '''
+`io.c` reads Linux libc 5's `_gptr` and `_egptr`, which glibc calls
+`_IO_read_ptr` and `_IO_read_end`.
+'''
+upstreamNote = "all-ruby renames them in its Rakefile."
+
+[[ruby.patches]]
+file = "0007-defines-no-dbm.patch"
+why = '''
+There's no `<ndbm.h>`, so the `dbm` class is left out.
+'''
+upstream = "defines-nodbm"
+
+[[ruby.patches]]
+file = "0008-makefile-link-libcrypt.patch"
+why = '''
+`crypt()` is in libcrypt, which this `configure` doesn't look for.
+'''
+upstreamNote = "all-ruby sets `LIBS=-lcrypt` for 0.49 to 0.60."
+
+[[ruby.patches]]
+file = "0009-eval-undefined-method-id.patch"
+why = '''
+`rb_undefined()` converts the method's ID with `NUM2INT()` as if it were a
+`Fixnum`, which dereferences most IDs as object pointers, so every call to
+an undefined method crashed with a segfault instead of raising an error. It
+now uses the ID as it is.
+'''
+
+
+[[ruby]]
+version = "0.95"
+released = 1995-12-21
+url = "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-0.95.tar.gz"
+sha256 = "8e549bfeaa8c93431115d5f818251ff12fab4b4b0bf64c71f77ceb67ce506f68"
+knownTestFailures = ["array 2"]
+
+notes = '''
+Not patched: `sys_errlist` only appears in `missing/strerror.c`, which
+isn't built because `configure` finds `strerror`, and nothing in `ext/` is
+enabled in 0.95's `ext/Setup` (bar `tkutil`, which is skipped without Tk),
+so there are no shared libraries to link.
+
+One case in `sample/test.rb` fails, and is expected to: `array 2`, because
+`[0, 1, 2, 3, 4][1..3]` returns `[]`. That's a bug in 0.95 itself
+(`beg_len()` in `array.c` tests `beg < end` where it means `beg > end`), so
+it is left alone and listed under `knownTestFailures`; the test fails if
+anything else fails, or if that case starts passing.
+'''
+
+[ruby.checks]
+oneLiner = { code = 'print "hello\n"', output = "hello\n" }
+busyLoop = 'while TRUE; end'
+localOffset = 'print Time.now.strftime("%z"), "\n"'
+
+[ruby.checks.stdin]
+script = '''
+def fact(n)
+  if n == 0 then 1 else n * fact(n - 1) end
+end
+print fact(10), "\n"
+'''
+output = "3628800"
+
+[[ruby.checks.samples]]
+script = "fib.rb"
+output = "6765\n"
+
+[[ruby.checks.samples]]
+script = "sieve.rb"
+args = ["30"]
+output = "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n"
+
+[[ruby.patches]]
+file = "0001-convert-varargs-to-stdarg.patch"
+why = '''
+GCC no longer implements `<varargs.h>`; the variadic functions now use
+`<stdarg.h>` with prototypes.
+'''
+upstreamNote = "Generated with all-ruby's converter."
+
+[[ruby.patches]]
+file = "0002-include-errno-h.patch"
+why = '''
+`extern int errno;` doesn't link against glibc's thread-local `errno`;
+`ruby.h` now includes `<errno.h>`.
+'''
+
+[[ruby.patches]]
+file = "0003-glob-use-alloca-h.patch"
+why = '''
+`glob.c` declared `alloca()` as an external function under GCC, and glibc
+has none; it now includes `<alloca.h>`.
+'''
+
+[[ruby.patches]]
+file = "0004-io-glibc-read-data-pending.patch"
+why = '''
+`io.c` didn't recognise modern glibc's stdio and fell back to an undefined
+`ReadDataPending()`; it now reads glibc's buffer pointers.
+'''
+
+
+[[ruby]]
+version = "1.0-961225"
+released = 1996-12-25
+url = "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-1.0-961225.tar.gz"
+sha256 = "8d8f0775744c1da45601f53a3c3c296b374a7cb41c15ee1dde92110a64ec01d9"
+
+notes = '''
+Not patched: 0.95's `errno` patch isn't needed, because every file that
+declares `extern int errno;` includes `<errno.h>` first, so the declaration
+expands to glibc's macro. `strerror` is found by `configure`, as for 0.95,
+so `missing/strerror.c` (the other user of `sys_nerr`) isn't built.
+all-ruby's `glob-voidalloca` only matters where `<alloca.h>` isn't
+included, which `0002` rules out.
+
+Unlike 0.95, Ruby 1.0's `ext/extmk.rb` builds every extension that isn't
+listed in `ext/Setup` as a shared library, and `ext/Setup` lists none, so
+`make install` puts six into `/opt/ruby/1.0-961225/lib/ruby/i686-linux/`:
+`etc`, `kconv`, `marshal`, `md5`, `socket` and `tkutil` (`dbm` is skipped).
+`socket` asks for `-lnsl`, but Debian links with `--as-needed` and it uses
+nothing from it. `tkutil` loads but is no use without Tk. `marshal` and
+`md5` build with warnings that they pass `argv` as a `VALUE` rather than a
+`VALUE *`, which is harmless on 32-bit x86, where both are 32 bits.
+
+Every case in 1.0's `sample/test.rb` passes, including `array 2`, so
+`knownTestFailures` is empty. Its `test.rb` reports results differently
+from 0.95's (`not ok <case> <n> -- <caller>`, and
+`end of test(test: <count>)`), and `scripts/test-ruby.mjs` reads both.
+
+One bug in the release matters in the browser: `loop do end`, with an
+empty block, can't be interrupted. Ruby 1.0 handles SIGINT, SIGQUIT and
+SIGTSTP by setting a flag that `rb_eval()` checks after evaluating a node,
+and `loop` is a C `for (;;) rb_yield(Qnil);` that, with nothing in the
+block, never evaluates one. There's no second shell in the page to kill it
+from, so it needs a reload. Any block with something in it
+(`loop do x = 1 end`, as `checks.busyLoop` uses) and `while TRUE; end` stop
+on Ctrl-C as expected. It's left unpatched, like 0.95's `array 2`.
+'''
+
+[ruby.checks]
+oneLiner = { code = 'print "Hello from Ruby ", VERSION, "\n"', output = "Hello from Ruby 1.0-961225\n" }
+busyLoop = 'loop do x = 1 end'
+localOffset = 'print Time.now.strftime("%z"), "\n"'
+interruptStatus = 1
+http = 'require "socket"; s = TCPsocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+
+[ruby.checks.stdin]
+script = '''
+def fact(n)
+  if n == 0 then 1 else n * fact(n - 1) end
+end
+print fact(30), "\n"
+'''
+output = "265252859812191058636308480000000"
+
+[[ruby.checks.samples]]
+script = "fib.rb"
+output = "6765\n"
+
+[[ruby.checks.samples]]
+script = "sieve.rb"
+args = ["30"]
+output = "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n"
+
+[[ruby.checks.samples]]
+script = "fact.rb"
+args = ["30"]
+output = "265252859812191058636308480000000\n"
+
+[[ruby.patches]]
+file = "0001-convert-varargs-to-stdarg.patch"
+sameAs = "0.95"
+upstreamNote = "Generated with all-ruby's converter."
+
+[[ruby.patches]]
+file = "0002-glob-use-alloca-h.patch"
+sameAs = "0.95"
+upstream = "glob-alloca"
+upstreamNote = "The same change at a different line."
+
+[[ruby.patches]]
+file = "0003-io-glibc-read-data-pending.patch"
+sameAs = "0.95"
+why = '''
+1.0 already tests `_STDIO_USES_IOSTREAM` and `_IO_fpos_t`, but modern glibc
+defines neither, so it now tests `__GLIBC__` too.
+'''
+upstream = "glibc-stdio"
+
+[[ruby.patches]]
+file = "0004-error-glibc-sys-nerr.patch"
+why = '''
+`error.c` sizes its table of `Errno` classes with `sys_nerr`, which glibc
+2.32 stopped exporting to newly linked programs. Under glibc it now uses
+255, above Linux's largest errno (133).
+'''
+upstream = "error-sysnerr"
+upstreamNote = "FreeBSD only."
+
+
+[[ruby]]
+version = "1.2.6"
+released = 1999-07-15
+url = "https://cache.ruby-lang.org/pub/ruby/1.2/ruby-1.2.6.tar.gz"
+sha256 = "74e57fa7ce5228030cf7c0fb82cd8258498dba886c51691705c340fdff663da5"
+
+notes = '''
+Not patched: 1.1b9_19 and later use `<stdarg.h>` themselves, so there's no
+varargs conversion, and `glob.c` includes `<alloca.h>` when `configure`
+finds it, so all-ruby's `glob-alloca` stops before 1.2.
+
+`make install` puts six extensions in `lib/ruby/i686-linux/`: `etc`,
+`fcntl`, `kconv`, `md5`, `socket` and `tkutil` (`marshal` moved into the
+interpreter in 1.1), and 61 libraries in `lib/ruby/`.
+
+1.2's `sample/test.rb` runs `./miniruby`, the interpreter `make` builds
+before the extensions, where 1.0's ran `./ruby`, so `scripts/test-ruby.mjs`
+links both names. Every case passes with `-fwrapv` in `CC` (`bignum 8`
+failed without it; see [Shared build settings](README.md#shared-build-settings))
+and `0003`, so `knownTestFailures` is empty. Ctrl-C raises `Interrupt`, as
+in 1.0, so `checks.interruptStatus` is 1, and 1.0's uninterruptible empty
+`loop do end` is still there.
+
+`0003` only matters where the heap is above 2 GiB: in the guest, whose
+3 GiB user address space puts it at `0xb7…`, and on CI, where the 32-bit
+container runs natively on an x86_64 kernel. Under emulation, as on Apple
+silicon, qemu-user maps the program low, so `pnpm test:ruby` passes there
+without it; CI's run is the one that catches this kind of bug.
+(`test.rb`'s `marshal` case crashed at line 922.)
+'''
+
+[ruby.checks]
+oneLiner = { code = 'print "Hello from Ruby ", VERSION, "\n"', output = "Hello from Ruby 1.2.6\n" }
+busyLoop = 'loop do x = 1 end'
+localOffset = 'print Time.now.strftime("%z"), "\n"'
+interruptStatus = 1
+http = 'require "socket"; s = TCPsocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+
+[ruby.checks.stdin]
+script = '''
+def fact(n)
+  if n == 0 then 1 else n * fact(n - 1) end
+end
+print fact(30), "\n"
+'''
+output = "265252859812191058636308480000000"
+
+[[ruby.checks.samples]]
+script = "fib.rb"
+output = "6765\n"
+
+[[ruby.checks.samples]]
+script = "sieve.rb"
+args = ["30"]
+output = "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n"
+
+[[ruby.checks.samples]]
+script = "fact.rb"
+args = ["30"]
+output = "265252859812191058636308480000000\n"
+
+[[ruby.patches]]
+file = "0001-io-glibc-read-data-pending.patch"
+sameAs = "1.0-961225"
+upstream = "glibc-stdio"
+
+[[ruby.patches]]
+file = "0002-error-glibc-sys-nerr.patch"
+sameAs = "1.0-961225"
+why = '''
+`error.c` still sizes its `Errno` table with `sys_nerr`.
+'''
+upstream = "error-sysnerr2"
+upstreamNote = "FreeBSD only."
+
+[[ruby.patches]]
+file = "0003-st-unsigned-numhash.patch"
+why = '''
+`st.c` hashes a numeric key with `n % modulus` on a signed `int`, and
+`Marshal` keys its tables by object address, so once the heap is above
+2 GiB the bucket index is negative and the table is written out of bounds.
+`Marshal.dump` of a `Float` or any non-empty `String` crashed with a
+segfault. It now hashes the key as unsigned, as 1.4's `numhash()` does.
+'''
+
+
+[[ruby]]
+version = "1.4.6"
+released = 2000-08-16
+url = "https://cache.ruby-lang.org/pub/ruby/1.4/ruby-1.4.6.tar.gz"
+sha256 = "960b958a8518f690d46264172b12d6cd7473074875cf453e8f03f243ce2af120"
+
+notes = '''
+1.4 versions its library directory: libraries go in `lib/ruby/1.4/` (63 in
+the top level, 83 files with `cgi/`, `irb/` and `net/`) and extensions in
+`lib/ruby/1.4/i686-linux/`: `etc`, `fcntl`, `md5`, `nkf` (which replaced
+`kconv`), `pty`, `sdbm`, `socket` and `tkutil`.
+
+`sample/test.rb` passes in full. `sample/sieve.rb` no longer counts 1 as a
+prime, so its expected output starts at 2. Ctrl-C and the empty
+`loop do end` behave as in 1.2.6. `TCPsocket` is now `TCPSocket` (the old
+name still works), and `checks.http` uses the new one.
+'''
+
+[ruby.checks]
+oneLiner = { code = 'print "Hello from Ruby ", VERSION, "\n"', output = "Hello from Ruby 1.4.6\n" }
+busyLoop = 'loop do x = 1 end'
+localOffset = 'print Time.now.strftime("%z"), "\n"'
+interruptStatus = 1
+http = 'require "socket"; s = TCPSocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+
+[ruby.checks.stdin]
+script = '''
+def fact(n)
+  if n == 0 then 1 else n * fact(n - 1) end
+end
+print fact(30), "\n"
+'''
+output = "265252859812191058636308480000000"
+
+[[ruby.checks.samples]]
+script = "fib.rb"
+output = "6765\n"
+
+[[ruby.checks.samples]]
+script = "sieve.rb"
+args = ["30"]
+output = "2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n"
+
+[[ruby.checks.samples]]
+script = "fact.rb"
+args = ["30"]
+output = "265252859812191058636308480000000\n"
+
+[[ruby.patches]]
+file = "0001-io-glibc-read-data-pending.patch"
+sameAs = "1.0-961225"
+upstream = "glibc-stdio"
+
+[[ruby.patches]]
+file = "0002-error-glibc-sys-nerr.patch"
+sameAs = "1.0-961225"
+why = '''
+1.4 skips `extern int sys_nerr;` when `sys_nerr` is a macro, as on Cygwin,
+so the glibc constant goes before that test.
+'''
+upstream = ["error-sysnerr2", "error-sysnerr3"]
+upstreamNote = "FreeBSD only; `error-sysnerr2` is for 1.4.2 and earlier."
+
+
+[[ruby]]
+version = "1.6.8"
+released = 2002-12-24
+url = "https://cache.ruby-lang.org/pub/ruby/1.6/ruby-1.6.8.tar.gz"
+sha256 = "70b379501be70a43a49319f76316e7c17ac6480c85447456ee58f93260812cdd"
+
+notes = '''
+Not patched: 1.6 keeps its `Errno` classes in a hash rather than a table
+sized by `sys_nerr`, so `error.c` no longer refers to it.
+
+Libraries go in `lib/ruby/1.6/` (72 in the top level, 115 files with
+`cgi/`, `irb/`, `net/`, `shell/` and `uri/`) and extensions in
+`lib/ruby/1.6/i686-linux/`: `digest` (with `digest/md5`, `digest/rmd160`,
+`digest/sha1` and `digest/sha2`, replacing `md5`), `etc`, `fcntl`, `nkf`,
+`pty`, `sdbm`, `socket`, `syslog` and `tkutil`.
+
+`sample/test.rb` passes in full, and the samples and Ctrl-C behave as in
+1.4.6, except that an empty `loop do end` can now be interrupted too.
+'''
+
+[ruby.checks]
+oneLiner = { code = 'print "Hello from Ruby ", VERSION, "\n"', output = "Hello from Ruby 1.6.8\n" }
+busyLoop = 'loop do x = 1 end'
+localOffset = 'print Time.now.strftime("%z"), "\n"'
+interruptStatus = 1
+http = 'require "socket"; s = TCPSocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+
+[ruby.checks.stdin]
+script = '''
+def fact(n)
+  if n == 0 then 1 else n * fact(n - 1) end
+end
+print fact(30), "\n"
+'''
+output = "265252859812191058636308480000000"
+
+[[ruby.checks.samples]]
+script = "fib.rb"
+output = "6765\n"
+
+[[ruby.checks.samples]]
+script = "sieve.rb"
+args = ["30"]
+output = "2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n"
+
+[[ruby.checks.samples]]
+script = "fact.rb"
+args = ["30"]
+output = "265252859812191058636308480000000\n"
+
+[[ruby.patches]]
+file = "0001-io-glibc-read-data-pending.patch"
+sameAs = "1.0-961225"
+upstream = "glibc-stdio"
+upstreamNote = "It stops at 1.6.8."
+
+
+[[ruby]]
+version = "1.8.7-p374"
+released = 2013-06-27
+url = "https://cache.ruby-lang.org/pub/ruby/1.8/ruby-1.8.7-p374.tar.gz"
+sha256 = "876eeeaaeeab10cbf4767833547d66d86d6717ef48fd3d89e27db8926a65276c"
+
+notes = '''
+The last release of 1.8 (27 June 2013), and of Matz's original
+interpreter: 1.9 replaced its evaluator with YARV. It needs no patches:
+all-ruby's one patch for 1.8.7, `math-define-erange`, stops at p22. It
+builds with GCC 12 using the same `CC` as the others, although all-ruby
+builds 1.8.6 and 1.8.7 on bullseye.
+
+It's much bigger than the rest: 713 files and 10.1 MiB installed (3.5 MiB
+compressed), against 2.2 MiB for 1.6.8, because 1.8 brought most of the
+standard library people remember (`yaml`, `rexml`, `webrick`, `drb`,
+`soap`, `rdoc`, `test/unit`). Libraries go in `lib/ruby/1.8/` (82 in the
+top level) and extensions in `lib/ruby/1.8/i686-linux/`: `bigdecimal`,
+`digest` (with `bubblebabble`, `md5`, `rmd160`, `sha1` and `sha2`), `dl`,
+`etc`, `fcntl`, `iconv`, `io/wait`, `nkf`, `pty`, `racc/cparse`, `sdbm`,
+`socket`, `stringio`, `strscan`, `syck` (behind `yaml`), `syslog` and
+`thread`. `openssl` and `zlib` are among those skipped. (`openssl` wouldn't
+build anyway: Ruby only supports OpenSSL 3 from 3.1, and all-ruby leaves it
+out below 2.4.)
+
+`make install` also puts `erb`, `irb`, `rdoc`, `ri` and `testrb` in
+`bin/`. Only `ruby` is linked onto the PATH, but the others run by their
+full path, as `/opt/ruby/1.8.7-p374/bin/irb` (without line editing, for
+want of `readline`).
+
+`sample/test.rb` passes in full. Unlike 1.2 to 1.6, Ctrl-C prints
+`Interrupt` and then kills the interpreter with SIGINT, so the exit status
+is the default 130 and there's no `checks.interruptStatus`. An empty
+`loop do end` stops too. `checks.http` uses `Net::HTTP.get` rather than a
+raw `TCPSocket`, as a script of the time would.
+'''
+
+[ruby.checks]
+oneLiner = { code = 'puts "Hello from Ruby #{RUBY_VERSION}"', output = "Hello from Ruby 1.8.7\n" }
+busyLoop = 'loop do x = 1 end'
+localOffset = 'puts Time.now.strftime("%z")'
+http = 'require "net/http"; print Net::HTTP.get(ARGV[0], ARGV[1])'
+
+[ruby.checks.stdin]
+script = '''
+def fact(n)
+  n.zero? ? 1 : n * fact(n - 1)
+end
+puts fact(30)
+'''
+output = "265252859812191058636308480000000"
+
+[[ruby.checks.samples]]
+script = "fib.rb"
+output = "6765\n"
+
+[[ruby.checks.samples]]
+script = "sieve.rb"
+args = ["30"]
+output = "2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n"
+
+[[ruby.checks.samples]]
+script = "fact.rb"
+args = ["30"]
+output = "265252859812191058636308480000000\n"

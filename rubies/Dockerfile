@@ -5,7 +5,7 @@
 # with a ruby-<version> symlink in /usr/local/bin.
 #
 # Driven by scripts/build-ruby.mjs, which reads the tarball URL and checksum
-# from rubies/versions.json, with rubies/ as the build context.
+# from rubies/versions.toml, with rubies/ as the build context.
 
 ARG BASE_IMAGE=i386/debian:bookworm@sha256:d7b4cda12aec9a2cca14c6720f4825664673e75caf70d6637d8553d166854703
 

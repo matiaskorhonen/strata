@@ -4,6 +4,7 @@
 // Worker. See "Running locally" in the README, and docs/networking.md.
 import cloudflare from "@astrojs/cloudflare";
 import { defineConfig } from "astro/config";
+import { rubies } from "./scripts/rubies-vite.ts";
 
 /**
  * libv86.mjs reaches for fs, crypto and perf_hooks only once it has detected
@@ -49,7 +50,7 @@ export default defineConfig({
   // It would take keyboard focus and clicks from the terminal and the e2e tests.
   devToolbar: { enabled: false },
   vite: {
-    plugins: [v86NodeBuiltins()],
+    plugins: [v86NodeBuiltins(), rubies()],
     build: {
       target: "es2022",
       // v86 and ghostty-web (which inlines its wasm) are about 1 MB together.

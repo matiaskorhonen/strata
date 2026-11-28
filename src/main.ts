@@ -2,7 +2,7 @@ import { FitAddon, init, Terminal } from "ghostty-web";
 import { V86 } from "v86";
 import v86WasmUrl from "v86/build/v86.wasm?url";
 import { version as v86Version } from "v86/package.json";
-import versions from "../rubies/versions.json";
+import rubies from "virtual:strata/rubies";
 import { planBoot } from "./boot";
 import { attachDisk, DISK_MOUNT } from "./disk";
 import { showDisk } from "./disk-status";
@@ -156,10 +156,7 @@ const batcher = new SerialBatcher(
 );
 
 // The list of Rubies and a one-liner to try, printed above the first prompt.
-const welcome = welcomeText(
-  Object.entries(versions).map(([version, entry]) => ({ version, ...entry })),
-  { network: !!siteKey, disk: { mount: "~/work", kept: disk.persistent } },
-);
+const welcome = welcomeText(rubies, { network: !!siteKey, disk: { mount: "~/work", kept: disk.persistent } });
 // Readline's clear-screen with a numeric argument (M-1 C-l) redraws the
 // prompt on the current line instead of clearing the screen, so it lands
 // below the welcome. It doesn't touch the line being edited or the history.

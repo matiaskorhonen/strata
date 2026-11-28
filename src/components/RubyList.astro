@@ -1,15 +1,15 @@
 ---
-// The Rubies in rubies/versions.json, oldest first, with the command that
+// The Rubies in rubies/versions.toml, oldest first, with the command that
 // runs each one in the guest.
-import versions from "../../rubies/versions.json";
+import versions from "virtual:strata/rubies";
 import { rubyCommand } from "../rubies";
 
-const rubies = Object.entries(versions).sort(([, a], [, b]) => a.released.localeCompare(b.released));
+const rubies = [...versions].sort((a, b) => a.released.localeCompare(b.released));
 ---
 
 <ul marker-="open tree">
   {
-    rubies.map(([version, { released }]) => (
+    rubies.map(({ version, released }) => (
       <li>
         <code>{rubyCommand(version)}</code> <span class="dim">released <time datetime={released}>{released}</time></span>
       </li>

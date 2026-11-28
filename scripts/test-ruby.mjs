@@ -3,16 +3,16 @@
 // container: its one-liner, the bundled sample scripts listed under
 // checks.samples, and the bundled sample/test.rb suite, which may only fail
 // the cases listed under knownTestFailures (bugs in the release itself). All
-// of these come from rubies/versions.json. The suite is skipped for a
+// of these come from rubies/versions.toml. The suite is skipped for a
 // version with testSuite: false.
 //
-// With no argument, tests every version in rubies/versions.json.
+// With no argument, tests every version in rubies/versions.toml.
 import { spawnSync } from "node:child_process";
 import { buildRuby } from "./build-ruby.mjs";
 import { loadVersions, rubyCommand, selectVersions } from "./rubies.ts";
 
 if (process.argv.length > 3) {
-  console.error("usage: test-ruby.mjs [version]   (a key in rubies/versions.json; default: all)");
+  console.error("usage: test-ruby.mjs [version]   (a version in rubies/versions.toml; default: all)");
   process.exit(2);
 }
 
