@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { checkStateFile, checkStateManifest, sha256Hex, type StateExpectation, type StateManifest } from "../../src/state";
+import { checkStateFile, checkStateManifest, MAX_ASSET_BYTES, sha256Hex, stateSizeProblem, type StateExpectation, type StateManifest } from "../../src/state";
 
 const expected: StateExpectation = {
   fsJsonSha256: "a".repeat(64),
   v86Version: "0.5.476+g9457e7a",
   memoryMiB: 128,
+  diskBytes: 256 * 1024 * 1024,
   cmdline: "rw root=host9p console=ttyS0",
 };
 
@@ -30,11 +31,18 @@ describe("checkStateManifest", () => {
   it.each([
     ["v86Version", "0.5.500+gdeadbee"],
     ["memoryMiB", 256],
+    ["diskBytes", 128 * 1024 * 1024],
     ["cmdline", "rw root=host9p console=ttyS0 quiet"],
   ] as const)("rejects a %s mismatch", (field, value) => {
     const check = checkStateManifest(manifest, { ...expected, [field]: value });
     expect(check.ok).toBe(false);
     expect(!check.ok && check.reason).toContain(`${field} mismatch`);
+  });
+
+  it("rejects a state saved before the machine had a disk", () => {
+    const { diskBytes: _, ...withoutDisk } = manifest;
+    const check = checkStateManifest(withoutDisk, expected);
+    expect(!check.ok && check.reason).toBe("diskBytes mismatch (state: undefined, page: 268435456)");
   });
 
   it.each([
@@ -84,6 +92,20 @@ describe("sha256Hex", () => {
   it("returns the lowercase hex digest", async () => {
     expect(await sha256Hex(new TextEncoder().encode("abc"))).toBe(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+  });
+});
+
+describe("stateSizeProblem", () => {
+  it("allows a state up to Cloudflare's 25 MiB per-asset limit", () => {
+    expect(MAX_ASSET_BYTES).toBe(26_214_400);
+    expect(stateSizeProblem(20_681_430)).toBeUndefined();
+    expect(stateSizeProblem(MAX_ASSET_BYTES)).toBeUndefined();
+  });
+
+  it("refuses one a byte over", () => {
+    expect(stateSizeProblem(MAX_ASSET_BYTES + 1)).toBe(
+      "state.bin.zst is 25.0 MiB (26214401 bytes), over Cloudflare Workers' 25.0 MiB limit per static asset",
     );
   });
 });

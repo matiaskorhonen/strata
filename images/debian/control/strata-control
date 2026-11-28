@@ -1,7 +1,7 @@
 #!/bin/sh
 # Does what the page asks over the guest's second serial port (v86's serial1,
 # /dev/ttyS1), one line per request, for the clock, zone, network and
-# console size:
+# console size and the persistent disk:
 #
 #   <seconds>   Unix time, e.g. 1700000000.123. Sets the clock and answers
 #               "ok <seconds>". The kernel only reads the hardware clock at
@@ -24,6 +24,16 @@
 #               "net failed" if there's no NIC or no lease within
 #               NET_TIMEOUT seconds. The clock lines after it wait until it's
 #               done; the page sends it only once the clock is set.
+#   disk up     Mounts the persistent disk (v86's hda, /dev/sda, which the page
+#               keeps in IndexedDB) at /root/work, and answers "disk ok", or
+#               "disk failed" if there's no disk or it can't be mounted. A
+#               blank disk (no filesystem, and nothing but zeros at the start)
+#               is formatted as ext4 first; one with a filesystem is checked
+#               with `e2fsck -p`; one with anything else on it is left alone.
+#               Mounted with commit=1, and the kernel told to write dirty
+#               pages back within a second, so files reach the page quickly.
+#               Already mounted, it just answers "disk ok". The page sends it
+#               once the clock is set; the state is always saved without it.
 #   size <cols> <rows>
 #               The page's terminal size, e.g. `size 112 40`, sent once the
 #               clock is set and again whenever the terminal is resized. Sets
@@ -126,6 +136,56 @@ net_up() {
     echo "$address"
 }
 
+DISK_DEV=${STRATA_DISK_DEV:-/dev/sda}
+DISK_MOUNT=${STRATA_DISK_MOUNT:-/root/work}
+DISK_WAIT=${STRATA_DISK_WAIT:-10}
+
+# Whether the first MiB of $1 is all zeros: a disk that has never been
+# written, rather than one blkid can't make sense of.
+blank_start() {
+    cmp -s -n 1048576 "$1" /dev/zero
+}
+
+disk_up() {
+    dev=$ROOT$DISK_DEV
+    mnt=$ROOT$DISK_MOUNT
+    if mountpoint -q "$mnt"; then
+        return 0
+    fi
+    # On a cold boot, udev may still be loading the IDE driver.
+    waited=0
+    while [ ! -e "$dev" ]; do
+        [ "$waited" -lt "$DISK_WAIT" ] || return 1
+        sleep 1
+        waited=$((waited + 1))
+    done
+    # After a restore, anything cached from the disk is from the blank one
+    # the state was built with, not the one the page attached.
+    blockdev --flushbufs "$dev" >/dev/null 2>&1
+    # With ext4 loaded, mke2fs leaves the inode tables for the kernel to
+    # initialize instead of writing them all out now.
+    modprobe -q ext4 >/dev/null 2>&1
+    type=$(blkid -p -o value -s TYPE "$dev" 2>/dev/null)
+    case $type in
+        ext4)
+            e2fsck -p "$dev" >/dev/null 2>&1
+            # 0: clean, 1: fixed, 2: fixed, reboot (only matters if mounted).
+            [ $? -lt 4 ] || return 1
+            ;;
+        '')
+            blank_start "$dev" || return 1
+            mkfs.ext4 -q -F -T default -m 0 -L strata "$dev" >/dev/null 2>&1 || return 1
+            ;;
+        *) return 1 ;;
+    esac
+    mkdir -p "$mnt" || return 1
+    mount -t ext4 -o noatime,commit=1 "$dev" "$mnt" >/dev/null 2>&1 || return 1
+    # Write dirty pages back after a second instead of 30.
+    echo 100 >"$ROOT/proc/sys/vm/dirty_expire_centisecs"
+    echo 100 >"$ROOT/proc/sys/vm/dirty_writeback_centisecs"
+    return 0
+}
+
 if [ -z "${STRATA_CONTROL_STDIO:-}" ]; then
     exec </dev/ttyS1 >/dev/ttyS1
     # Canonical mode, so read gets whole lines; no echo back to the page.
@@ -159,6 +219,13 @@ while IFS= read -r line; do
             set +f
             if [ $# -eq 2 ] && valid_dimension "$1" && valid_dimension "$2"; then
                 stty -F "$CONSOLE" cols "$1" rows "$2" 2>/dev/null
+            fi
+            ;;
+        'disk up')
+            if disk_up; then
+                echo "disk ok"
+            else
+                echo "disk failed"
             fi
             ;;
         'net up')

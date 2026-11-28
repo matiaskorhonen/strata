@@ -26,10 +26,14 @@ const DIM = (s: string) => `\x1b[2m${s}\x1b[22m`;
 /**
  * The few lines the page prints above the first prompt: every Ruby with its
  * release date, oldest first, a one-liner to try with the newest, where
- * the bundled samples are, and with `network`, a note on what the network can do. Lines
- * end in CRLF, ready for the terminal.
+ * the bundled samples are, with `disk`, whether files in the persistent
+ * disk's mount are kept, and with `network`, a note on what the network can
+ * do. Lines end in CRLF, ready for the terminal.
  */
-export function welcomeText(rubies: WelcomeRuby[], { network = false }: { network?: boolean } = {}): string {
+export function welcomeText(
+  rubies: WelcomeRuby[],
+  { network = false, disk }: { network?: boolean; disk?: { mount: string; kept: boolean } } = {},
+): string {
   const sorted = [...rubies].sort((a, b) => a.released.localeCompare(b.released));
   const width = Math.max(...sorted.map((r) => rubyCommand(r.version).length));
   const newest = sorted.at(-1)!;
@@ -38,6 +42,13 @@ export function welcomeText(rubies: WelcomeRuby[], { network = false }: { networ
     ...sorted.map((r) => `  ${BOLD(rubyCommand(r.version).padEnd(width))}  ${DIM(`released ${r.released}`)}`),
     `Try: ${BOLD(`${rubyCommand(newest.version)} -e ${shellQuote(newest.checks.oneLiner.code)}`)}`,
     `Each release's example scripts are in ${BOLD("~/samples/<version>/")}.`,
+    ...(disk
+      ? [
+          disk.kept
+            ? `Files in ${BOLD(`${disk.mount}/`)} are kept in this browser; everything else goes when you leave.`
+            : `Files in ${BOLD(`${disk.mount}/`)} won't be kept this time (see the top of the page).`,
+        ]
+      : []),
     DIM("The clock and time zone are set from your browser's."),
     ...(network ? [DIM("The network does plain HTTP only, through this site's proxy.")] : []),
     "",

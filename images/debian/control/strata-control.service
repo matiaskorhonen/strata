@@ -1,5 +1,5 @@
 [Unit]
-Description=Set the clock, zone, network and console size from the page over /dev/ttyS1
+Description=Set the clock, zone, network, console size and disk from the page over /dev/ttyS1
 
 [Service]
 ExecStart=/usr/local/sbin/strata-control

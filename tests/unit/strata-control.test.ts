@@ -37,6 +37,7 @@ function clock(...lines: string[]) {
       STRATA_CONTROL_STDIO: "1",
       STRATA_NET_TIMEOUT: "1",
       STRATA_CONSOLE: "/dev/console-stub",
+      STRATA_DISK_WAIT: "0",
     },
     encoding: "utf8",
   });
@@ -258,6 +259,109 @@ describe("strata-control net up", () => {
     it("keeps applying the time lines after a size", () => {
       expect(clock("size 80 24", "1700000000")).toEqual(["ok 1700000000"]);
       expect(sttyCalls()).toEqual(["-F /dev/console-stub cols 80 rows 24"]);
+    });
+  });
+
+  describe("disk up", () => {
+    const disk = () => join(root, "dev/sda");
+    const diskCalls = () => {
+      try {
+        return readFileSync(join(root, "disk.log"), "utf8").split("\n").filter(Boolean);
+      } catch {
+        return [];
+      }
+    };
+    const vm = (name: string) => readFileSync(join(root, "proc/sys/vm", name), "utf8");
+
+    /**
+     * Stand-ins for the tools disk up runs, logging to disk.log. The disk is
+     * a 2 MiB file of zeros at /dev/sda (cmp, the real one, reads its first
+     * MiB). blkid reports the type in fstype, mkfs.ext4 writes ext4 there,
+     * e2fsck exits with fsck.rc, and mount makes mountpoint succeed, unless
+     * mount.fails exists.
+     */
+    beforeEach(() => {
+      mkdirSync(join(root, "dev"));
+      writeFileSync(disk(), new Uint8Array(2 * 1024 * 1024));
+      mkdirSync(join(root, "proc/sys/vm"), { recursive: true });
+      const log = `echo "$(basename "$0") $*" >>"${root}/disk.log"`;
+      const stub = (name: string, body: string) => {
+        writeFileSync(join(root, "bin", name), `#!/bin/sh\n${log}\n${body}\n`);
+        chmodSync(join(root, "bin", name), 0o755);
+      };
+      stub("mountpoint", `[ -e "${root}/mounted" ]`);
+      stub("blockdev", ":");
+      stub("modprobe", ":");
+      stub("blkid", `[ -f "${root}/fstype" ] || exit 2; cat "${root}/fstype"`);
+      stub("mkfs.ext4", `echo ext4 >"${root}/fstype"`);
+      stub("e2fsck", `exit $(cat "${root}/fsck.rc" 2>/dev/null || echo 0)`);
+      stub("mount", `[ ! -e "${root}/mount.fails" ] && touch "${root}/mounted"`);
+    });
+
+    it("formats a blank disk and mounts it at /root/work", () => {
+      expect(clock("disk up")).toEqual(["disk ok"]);
+      expect(diskCalls()).toEqual([
+        `mountpoint -q ${root}/root/work`,
+        `blockdev --flushbufs ${disk()}`,
+        "modprobe -q ext4",
+        `blkid -p -o value -s TYPE ${disk()}`,
+        `mkfs.ext4 -q -F -T default -m 0 -L strata ${disk()}`,
+        `mount -t ext4 -o noatime,commit=1 ${disk()} ${root}/root/work`,
+      ]);
+      expect(vm("dirty_expire_centisecs")).toBe("100\n");
+      expect(vm("dirty_writeback_centisecs")).toBe("100\n");
+    });
+
+    it("checks and mounts a disk that already has a filesystem, without formatting it", () => {
+      writeFileSync(join(root, "fstype"), "ext4\n");
+      writeFileSync(join(root, "fsck.rc"), "1");
+      expect(clock("disk up")).toEqual(["disk ok"]);
+      const calls = diskCalls().map((c) => c.split(" ")[0]);
+      expect(calls).toEqual(["mountpoint", "blockdev", "modprobe", "blkid", "e2fsck", "mount"]);
+      expect(diskCalls()).toContain(`e2fsck -p ${disk()}`);
+    });
+
+    it("just answers on a repeated disk up", () => {
+      expect(clock("disk up", "disk up")).toEqual(["disk ok", "disk ok"]);
+      expect(diskCalls().filter((c) => /^(mkfs|mount )/.test(c))).toHaveLength(2);
+      expect(diskCalls().at(-1)).toBe(`mountpoint -q ${root}/root/work`);
+    });
+
+    it("fails without a disk", () => {
+      rmSync(disk());
+      expect(clock("disk up")).toEqual(["disk failed"]);
+      expect(diskCalls()).toEqual([`mountpoint -q ${root}/root/work`]);
+    });
+
+    it("won't format a disk with something on it that isn't a filesystem", () => {
+      const data = new Uint8Array(2 * 1024 * 1024);
+      data[4096] = 1;
+      writeFileSync(disk(), data);
+      expect(clock("disk up")).toEqual(["disk failed"]);
+      expect(diskCalls().some((c) => c.startsWith("mkfs"))).toBe(false);
+    });
+
+    it("won't touch a disk with another filesystem on it", () => {
+      writeFileSync(join(root, "fstype"), "vfat\n");
+      expect(clock("disk up")).toEqual(["disk failed"]);
+      expect(diskCalls().some((c) => /^(mkfs|e2fsck|mount )/.test(c))).toBe(false);
+    });
+
+    it("fails if e2fsck can't fix the filesystem, or it won't mount", () => {
+      writeFileSync(join(root, "fstype"), "ext4\n");
+      writeFileSync(join(root, "fsck.rc"), "4");
+      expect(clock("disk up")).toEqual(["disk failed"]);
+      expect(diskCalls().some((c) => c.startsWith("mount "))).toBe(false);
+      writeFileSync(join(root, "fsck.rc"), "0");
+      writeFileSync(join(root, "mount.fails"), "");
+      expect(clock("disk up")).toEqual(["disk failed"]);
+    });
+
+    it("keeps applying the time lines after disk up and garbage", () => {
+      expect(
+        clock("disk", "disk down", "disk up now", "disk upp", "1700000000", "disk up", "tz Asia/Kolkata", "disk up", "1700000001"),
+      ).toEqual(["ok 1700000000", "disk ok", "tz ok Asia/Kolkata", "disk ok", "ok 1700000001"]);
+      expect(diskCalls().filter((c) => c.startsWith("mkfs"))).toHaveLength(1);
     });
   });
 });
