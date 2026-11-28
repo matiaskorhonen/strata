@@ -382,8 +382,14 @@ handlers under `wrangler dev` (with `worker.ts`, a test-only entry that routes
 `/session` and `/proxy` to them, and its own config, `wrangler.test.jsonc`,
 without Astro or assets and with a limit of 10, so it needs no build) against
 a local fixture server, with Turnstile's always-pass and always-fail test
-keys, which call Cloudflare's real `siteverify`, so these tests need the
-internet. After `pnpm build`, it also runs the real Worker
+keys. The fixture server also stands in for `siteverify`
+(`TEST_SITEVERIFY_URL`, a test-only var, and `tests/support/siteverify.ts`,
+which answers as Cloudflare does for the test keys), except in "against
+Cloudflare's siteverify", which checks the always-pass and always-fail keys
+with the real one, so those two tests need the internet.
+`worker-handle-session.test.ts` covers what a real `siteverify` can't be made
+to do, with a stubbed `fetch()`: being unreachable or answering garbage, an
+unexpected hostname, and bad tokens and bodies. After `pnpm build`, it also runs the real Worker
 (`dist/server/wrangler.json`) and checks that Astro passes the proxy's
 responses through untouched (status, including 404 and 304, headers and
 body), doesn't apply its own CSRF check, doesn't redirect `/session` or

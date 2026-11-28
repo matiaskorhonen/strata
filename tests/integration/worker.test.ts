@@ -1,9 +1,10 @@
-// The Worker under workerd, with `wrangler dev`: /session with
-// Turnstile's test keys (which call Cloudflare's real siteverify, so these
-// need the internet), and /proxy against a local fixture server. Most of it
-// runs the handlers through tests/integration/worker.ts, without a build;
-// "the Astro build" runs the real Worker from `pnpm build` and is skipped
-// without one.
+// The Worker under workerd, with `wrangler dev`: /session with Turnstile's
+// test keys, checked by a fake siteverify on the local fixture server
+// (TEST_SITEVERIFY_URL), and /proxy against the same fixture server. Only
+// "against Cloudflare's siteverify" calls the real one, so it needs the
+// internet. Most of it runs the handlers through tests/integration/worker.ts,
+// without a build; "the Astro build" runs the real Worker from `pnpm build`
+// and is skipped without one.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -11,6 +12,7 @@ import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakeSiteverify, readSiteverifyForm } from "../support/siteverify.ts";
 
 // https://developers.cloudflare.com/turnstile/troubleshooting/testing/
 const SITE_KEY_PASS = "1x00000000000000000000AA";
@@ -21,10 +23,19 @@ const SESSION_SECRET = "integration test secret";
 const SAME_ORIGIN = { "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty", "sec-fetch-mode": "cors" };
 
 let fixture: Server;
+let siteverifyCalls = 0;
 const seen: { url?: string; headers: Record<string, string | string[] | undefined> }[] = [];
 
 beforeAll(async () => {
-  fixture = createServer((req, res) => {
+  fixture = createServer(async (req, res) => {
+    if (req.url === "/siteverify") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const form = await readSiteverifyForm(req.headers["content-type"], Buffer.concat(chunks));
+      siteverifyCalls++;
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(fakeSiteverify(form)));
+      return;
+    }
     seen.push({ url: req.url, headers: req.headers });
     if (req.url === "/redirect-local") {
       res.writeHead(302, { location: "http://localhost:1/" }).end();
@@ -69,6 +80,7 @@ async function harness(secret = SECRET_PASS, vars: Record<string, string> = {}, 
     TURNSTILE_SITE_KEY: SITE_KEY_PASS,
     TURNSTILE_HOSTNAME: "example.com",
     TEST_UPSTREAM_OVERRIDES: JSON.stringify({ "fixture.test": `http://127.0.0.1:${fixturePort}` }),
+    TEST_SITEVERIFY_URL: `http://127.0.0.1:${fixturePort}/siteverify`,
     TURNSTILE_SECRET_KEY: secret,
     SESSION_SECRET: SESSION_SECRET,
     ...vars,
@@ -145,6 +157,7 @@ describe("the Worker", { timeout: 60_000 }, () => {
   });
 
   it("issues a session cookie for a token Turnstile accepts", async () => {
+    const calls = siteverifyCalls;
     const res = await h.fetch(`/session`, {
       method: "POST",
       headers: { "content-type": "application/json", ...SAME_ORIGIN },
@@ -153,6 +166,8 @@ describe("the Worker", { timeout: 60_000 }, () => {
     expect(res.status).toBe(200);
     expect((await res.json()) as { expiresAt: number }).toMatchObject({ expiresAt: expect.any(Number) });
     expect(res.headers.get("set-cookie")).toMatch(/^strata_session=[^;]+; Max-Age=3600; Path=\/proxy; HttpOnly; Secure; SameSite=Strict$/);
+    // Checked by the fixture's fake siteverify, not Cloudflare's.
+    expect(siteverifyCalls).toBe(calls + 1);
   });
 
   it("refuses a cross-site POST to /session", async () => {
@@ -294,6 +309,39 @@ describe("the Worker with other settings", { timeout: 60_000 }, () => {
     } finally {
       await h.close();
     }
+  });
+});
+
+// The one place the Worker talks to Turnstile itself, so a change on
+// Cloudflare's side still fails a test: its test secrets always pass or fail,
+// and passing ones report example.com (TURNSTILE_HOSTNAME).
+describe("against Cloudflare's siteverify", { timeout: 60_000 }, () => {
+  const realSession = async (secret: string) => {
+    const h = await harness(secret, { TEST_SITEVERIFY_URL: "" });
+    try {
+      const calls = siteverifyCalls;
+      const res = await h.fetch(`/session`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...SAME_ORIGIN },
+        body: JSON.stringify({ token: DUMMY_TOKEN }),
+      });
+      expect(siteverifyCalls).toBe(calls);
+      return res;
+    } finally {
+      await h.close();
+    }
+  };
+
+  it("accepts a token with the always-pass secret", async () => {
+    const res = await realSession(SECRET_PASS);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toMatch(/^strata_session=/);
+  });
+
+  it("refuses a token with the always-fail secret", async () => {
+    const res = await realSession(SECRET_FAIL);
+    expect(res.status).toBe(403);
+    expect(res.headers.get("set-cookie")).toBeNull();
   });
 });
 

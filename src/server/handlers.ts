@@ -32,6 +32,8 @@ export interface Env {
   ALLOWED_HOSTS?: string;
   /** Tests only: JSON map of hostname to the origin to connect to instead. */
   TEST_UPSTREAM_OVERRIDES?: string;
+  /** Tests only: where to check Turnstile tokens instead of Cloudflare's siteverify. */
+  TEST_SITEVERIFY_URL?: string;
   PROXY_RATE_LIMIT?: RateLimit;
 }
 
@@ -77,7 +79,7 @@ export async function handleSession(request: Request, env: Env): Promise<Respons
   if (ip) form.set("remoteip", ip);
   let outcome: { success?: boolean; hostname?: string; "error-codes"?: string[] };
   try {
-    const res = await fetch(SITEVERIFY, { method: "POST", body: form });
+    const res = await fetch(env.TEST_SITEVERIFY_URL || SITEVERIFY, { method: "POST", body: form });
     outcome = await res.json();
   } catch {
     return json(502, { error: "could not reach Turnstile" });
