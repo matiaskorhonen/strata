@@ -3,6 +3,7 @@ import {
   browserTimezone,
   browserUtcOffsetMinutes,
   clockLine,
+  sizeLine,
   debian,
   endsWithPrompt,
   formatUtcOffset,
@@ -44,7 +45,7 @@ describe("v86MachineOptions", () => {
     });
   });
 
-  it("adds the second serial port that carries the clock", () => {
+  it("adds the second serial port that carries strata-control", () => {
     expect(v86MachineOptions(debian).uart1).toBe(true);
   });
 });
@@ -53,6 +54,19 @@ describe("clockLine", () => {
   it("is Unix seconds with milliseconds, one line, for date -s @<seconds>", () => {
     expect(clockLine(Date.UTC(2026, 10, 26, 12, 0, 0, 42))).toBe("1795694400.042\n");
     expect(clockLine(0)).toBe("0.000\n");
+  });
+});
+
+describe("sizeLine", () => {
+  it("writes the terminal's columns and rows for strata-control", () => {
+    expect(sizeLine(112, 40)).toBe("size 112 40\n");
+    expect(sizeLine(1, 999)).toBe("size 1 999\n");
+  });
+
+  it("gives nothing for a size strata-control would ignore", () => {
+    for (const [cols, rows] of [[0, 24], [80, 0], [1000, 24], [80.5, 24], [NaN, 24], [-1, 24]]) {
+      expect(sizeLine(cols, rows)).toBeUndefined();
+    }
   });
 });
 

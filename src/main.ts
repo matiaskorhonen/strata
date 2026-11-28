@@ -7,12 +7,13 @@ import { planBoot } from "./boot";
 import {
   browserTimezone,
   browserUtcOffsetMinutes,
-  CLOCK_SERIAL,
+  CONTROL_SERIAL,
   debian,
   endsWithPrompt,
   type NetReply,
   netUp,
   networkOptions,
+  sizeLine,
   syncClock,
   v86MachineOptions,
 } from "./guest";
@@ -151,6 +152,23 @@ function showWelcome() {
   emulator.serial0_send(REDRAW_PROMPT);
 }
 
+// The guest's serial console can't see the terminal's size, so tell it over
+// the control port: once strata-control is known to be listening (the clock is
+// set), and after each refit, a moment after the window stops changing.
+let sizeReady = false;
+let sentSize = "";
+let sizeTimer: ReturnType<typeof setTimeout> | undefined;
+function sendSize() {
+  const line = sizeLine(term.cols, term.rows);
+  if (!sizeReady || !line || line === sentSize) return;
+  sentSize = line;
+  emulator.serial_send_bytes(CONTROL_SERIAL, utf8.encode(line));
+}
+term.onResize(() => {
+  clearTimeout(sizeTimer);
+  sizeTimer = setTimeout(sendSize, 100);
+});
+
 // Keystrokes typed before the guest's clock and zone are set, sent once they are.
 let heldInput: Uint8Array[] | undefined = [];
 function sendInput(bytes: Uint8Array) {
@@ -165,7 +183,7 @@ function releaseInput() {
 
 /**
  * Sets the guest's clock and time zone from the browser's through its
- * strata-clock service, which acknowledges them, then shows the welcome and
+ * strata-control service, which acknowledges them, then shows the welcome and
  * lets typing through. Until then the first command could still see the
  * build's time, or UTC.
  */
@@ -173,7 +191,7 @@ async function setClockThenWelcome(beforeWelcome?: () => void) {
   // With the offset too, for a zone the browser names but the guest doesn't know.
   const timezone = browserTimezone();
   const clock = syncClock({
-    send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, utf8.encode(line)),
+    send: (line) => emulator.serial_send_bytes(CONTROL_SERIAL, utf8.encode(line)),
     now: () => Date.now(),
     timezone,
     utcOffsetMinutes: browserUtcOffsetMinutes(),
@@ -184,18 +202,21 @@ async function setClockThenWelcome(beforeWelcome?: () => void) {
   if (!(await clock.done)) console.warn(`strata: the guest did not acknowledge the clock (zone ${timezone ?? "none"})`);
   emulator.remove_listener("serial1-output-byte", clock.push);
   beforeWelcome?.();
+  // Ahead of `net up`, which can hold the port for up to 30 s.
+  sizeReady = true;
+  sendSize();
   showWelcome();
   releaseInput();
   if (siteKey) void bringNetworkUp();
 }
 
 /**
- * Has strata-clock run DHCP against v86's fetch backend, on the same port and
+ * Has strata-control run DHCP against v86's fetch backend, on the same port and
  * after the clock is set, so a restored guest gets its address now rather
  * than keeping one from when the state was saved.
  */
 async function bringNetworkUp() {
-  const net = netUp({ send: (line) => emulator.serial_send_bytes(CLOCK_SERIAL, utf8.encode(line)) });
+  const net = netUp({ send: (line) => emulator.serial_send_bytes(CONTROL_SERIAL, utf8.encode(line)) });
   emulator.add_listener("serial1-output-byte", net.push);
   const reply: NetReply | undefined = await net.done;
   emulator.remove_listener("serial1-output-byte", net.push);
@@ -226,7 +247,7 @@ emulator.add_listener("serial0-output-byte", (byte) => {
   if (!awaitingPrompt) return;
   // On a cold boot, the clock comes from v86's RTC, but the zone is the
   // image's (UTC). Set both once the first prompt arrives, by which time
-  // strata-clock is reading its port (syncClock resends until it answers).
+  // strata-control is reading its port (syncClock resends until it answers).
   // Then show the welcome: erase the prompt and have readline draw it again
   // below.
   tail = (tail + String.fromCharCode(byte)).slice(-256);

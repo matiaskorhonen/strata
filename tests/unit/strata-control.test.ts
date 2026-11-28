@@ -1,4 +1,4 @@
-// Runs the guest's strata-clock script (images/debian/clock/) on the host,
+// Runs the guest's strata-control script (images/debian/control/) on the host,
 // reading lines from stdin, with a temporary directory standing in for / and
 // a stub `date` that logs what it was asked to set instead of setting it.
 import { spawnSync } from "node:child_process";
@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-const script = join(import.meta.dirname, "../../images/debian/clock/strata-clock");
+const script = join(import.meta.dirname, "../../images/debian/control/strata-control");
 let root: string;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "strata-clock-"));
+  root = mkdtempSync(join(tmpdir(), "strata-control-"));
   const etc = ["Etc/GMT-14", "Etc/GMT-5", "Etc/GMT+3", "Etc/GMT+12", "Etc/GMT-10"];
   for (const zone of ["Etc/UTC", "UTC", "Asia/Kolkata", "America/New_York", ...etc]) {
     const file = join(root, "usr/share/zoneinfo", zone);
@@ -33,9 +33,10 @@ function clock(...lines: string[]) {
     input: lines.map((l) => `${l}\n`).join(""),
     env: {
       PATH: `${join(root, "bin")}:/usr/bin:/bin`,
-      STRATA_CLOCK_ROOT: root,
-      STRATA_CLOCK_STDIO: "1",
+      STRATA_CONTROL_ROOT: root,
+      STRATA_CONTROL_STDIO: "1",
       STRATA_NET_TIMEOUT: "1",
+      STRATA_CONSOLE: "/dev/console-stub",
     },
     encoding: "utf8",
   });
@@ -47,7 +48,7 @@ const localtime = () => readlinkSync(join(root, "etc/localtime"));
 const timezone = () => readFileSync(join(root, "etc/timezone"), "utf8");
 const dateCalls = () => readFileSync(join(root, "date.log"), "utf8").split("\n").filter(Boolean);
 
-describe("strata-clock", () => {
+describe("strata-control", () => {
   it("sets the clock from Unix seconds and acknowledges it", () => {
     expect(clock("1700000000.123")).toEqual(["ok 1700000000.123"]);
     expect(dateCalls()).toEqual(["-u -s @1700000000.123"]);
@@ -182,7 +183,7 @@ function fakeNetwork({ iface = "enp0s5", address, dns = "192.168.86.1" }: { ifac
 
 const netCalls = () => readFileSync(join(root, "net.log"), "utf8").split("\n").filter(Boolean);
 
-describe("strata-clock net up", () => {
+describe("strata-control net up", () => {
   it("starts networkd, waits for a lease and points resolv.conf at its DNS server", () => {
     fakeNetwork({ address: "192.168.86.100" });
     expect(clock("net up")).toEqual(["net ok 192.168.86.100"]);
@@ -226,5 +227,37 @@ describe("strata-clock net up", () => {
       "net ok 192.168.86.100",
       "ok 1700000001",
     ]);
+  });
+
+  describe("size", () => {
+    // A stub stty that logs what it was asked to set.
+    const sttyCalls = () => {
+      try {
+        return readFileSync(join(root, "stty.log"), "utf8").split("\n").filter(Boolean);
+      } catch {
+        return [];
+      }
+    };
+    beforeEach(() => {
+      writeFileSync(join(root, "bin/stty"), `#!/bin/sh\necho "$*" >>"${root}/stty.log"\n`);
+      chmodSync(join(root, "bin/stty"), 0o755);
+    });
+
+    it("sets the console's window size, without answering", () => {
+      expect(clock("size 112 40", "size 63 30")).toEqual([]);
+      expect(sttyCalls()).toEqual(["-F /dev/console-stub cols 112 rows 40", "-F /dev/console-stub cols 63 rows 30"]);
+    });
+
+    it("ignores sizes that aren't two whole numbers from 1 to 999", () => {
+      const bad = ["size", "size 80", "size 80 24 1", "size 0 24", "size 80 0", "size 080 24", "size 1000 24",
+        "size -1 24", "size 80 24;reboot", "size 8.5 24", "size * *", "size 80  24x"];
+      expect(clock(...bad, "1700000000")).toEqual(["ok 1700000000"]);
+      expect(sttyCalls()).toEqual([]);
+    });
+
+    it("keeps applying the time lines after a size", () => {
+      expect(clock("size 80 24", "1700000000")).toEqual(["ok 1700000000"]);
+      expect(sttyCalls()).toEqual(["-F /dev/console-stub cols 80 rows 24"]);
+    });
   });
 });

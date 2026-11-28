@@ -1,0 +1,10 @@
+[Unit]
+Description=Set the clock, zone, network and console size from the page over /dev/ttyS1
+
+[Service]
+ExecStart=/usr/local/sbin/strata-control
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target
