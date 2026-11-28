@@ -163,6 +163,9 @@ test.describe("after a cold boot", () => {
     // strata-quiet-console has kept the kernel's messages, from drivers udev
     // is still loading, off the shell's console.
     expect(await firstLineOf(page, "cut -f1 /proc/sys/kernel/printk")).toBe("1");
+    // So the console doesn't get false soft-lockup reports after the tab has
+    // been in the background (images/debian/sysctl/).
+    expect(await firstLineOf(page, "cat /proc/sys/kernel/soft_watchdog")).toBe("0");
     await expectGuestClock(page);
     await expectGuestZone(page);
 
