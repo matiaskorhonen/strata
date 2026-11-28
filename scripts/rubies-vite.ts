@@ -2,9 +2,10 @@
 // rubies/versions.toml, validated by scripts/rubies.ts, with only what the
 // page needs (src/rubies.ts's WelcomeRuby). The rest, notes and patch
 // descriptions included, stays out of the client bundle.
+import { join } from "node:path";
 import type { Plugin } from "vite";
 import type { WelcomeRuby } from "../src/rubies.ts";
-import { loadVersions, patchesDir, versionsFile } from "./rubies.ts";
+import { loadVersions, patchesDir, patchFiles, versionsFile } from "./rubies.ts";
 
 const id = "virtual:strata/rubies";
 const resolved = "\0" + id;
@@ -17,10 +18,16 @@ export function rubies(): Plugin {
     },
     load(source) {
       if (source !== resolved) return;
-      // Rebuilt when the file, or a patch directory it's checked against, changes.
+      // Rebuilt when the file, or a patch it's checked against, changes. Only
+      // files: in dev, Vite adds each watched path to the module's imports,
+      // and a directory can't be resolved as one, which broke every page that
+      // imports this module.
+      const versions = loadVersions();
       this.addWatchFile(versionsFile);
-      this.addWatchFile(patchesDir);
-      const page: WelcomeRuby[] = loadVersions().map(({ version, released, checks }) => ({
+      for (const { version } of versions) {
+        for (const file of patchFiles(version)) this.addWatchFile(join(patchesDir, version, file));
+      }
+      const page: WelcomeRuby[] = versions.map(({ version, released, checks }) => ({
         version,
         released,
         checks: { oneLiner: { code: checks.oneLiner.code } },
