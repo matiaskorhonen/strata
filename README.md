@@ -243,7 +243,16 @@ The proxy:
 - rate limits on the session ID with the Workers rate limiting binding: 120
   units a minute, a `GET` or `HEAD` costing 1 and anything else 5. These
   limits are counted per Cloudflare location, so they're approximate;
-- forwards at most 1 MiB of request body;
+- forwards at most 1 MiB of request body (`MAX_BODY_BYTES` in
+  `src/server/proxy.ts`, with the other limits);
+- answers `504` if the upstream hasn't sent its response headers within 30 s
+  (`HEADERS_TIMEOUT_MS`), counting every redirect and DNS lookup, and cuts the
+  response body off if it isn't all there 120 s after the headers
+  (`BODY_TIMEOUT_MS`), so a stalled or trickling upstream can't hold a request
+  open (Workers set no time limit of their own on a subrequest, nor on a
+  request whose client is still connected). It also cancels the upstream
+  request when the guest's request goes away (`request.signal`; this doesn't
+  fire under `wrangler dev`, so only the unit tests cover it);
 - only fetches `http:` and `https:` URLs without credentials, whose host
   passes the checks below, and follows redirects itself, up to five, checking
   every hop (303 turns a `POST` into a `GET`, as does 301 or 302; 307 and 308
@@ -262,8 +271,37 @@ hostnames separated by commas to allow only those (exact matches, ignoring
 case and a trailing dot). Some targets are refused either way, including when
 a redirect points at them: the proxy's own hostname (so it can't call itself),
 IP literals (every IPv4 spelling the URL parser accepts, and IPv6), `localhost`
-and `*.localhost`, `*.local`, `*.internal`, and single-label names. With the
-allowlist off, Turnstile and the rate limit are the only protection against
+and `*.localhost`, `*.local`, `*.internal`, and single-label names.
+
+Names are checked by what they resolve to as well, since a public name can
+point anywhere (`127.0.0.1.nip.io`, a domain set to `10.0.0.1`). Cloudflare
+doesn't document what a Worker's `fetch()` does with a name that resolves to
+a private or loopback address, so the proxy doesn't rely on the edge to refuse
+it: before every hop, it looks up the hostname's A and AAAA records with
+Cloudflare's DNS over HTTPS (`cloudflare-dns.com/dns-query`,
+`src/server/dns.ts`) and refuses the hop (`403`, "resolves to a non-public
+address") if any address is loopback (`127/8`, `::1`), private (`10/8`,
+`172.16/12`, `192.168/16`, ULA `fc00::/7`), link-local (`169.254/16`,
+including the metadata address `169.254.169.254`, and `fe80::/10`), CGNAT
+(`100.64/10`), `0/8`, IPv4-mapped IPv6 (`::ffff:0:0/96`), multicast, or in any
+other range IANA lists as not globally reachable (documentation, benchmarking,
+reserved). NAT64 and 6to4 addresses are judged by the IPv4 address in them. A
+name with no addresses, or a lookup that fails, gets a `502`. Cloudflare's
+resolver follows the CNAMEs and answers SERVFAIL for a loop, but the proxy
+doesn't take its answer on trust either: it follows the chain itself from the
+name it asked for, ignoring records off it, and fails the lookup on a loop,
+more than 8 CNAMEs (`MAX_CNAME_CHAIN`), a name with two CNAMEs, more than 64
+records, an answer over 64 KiB (read no further) or a truncated one. The
+lookups count towards the 30 s headers deadline above. The check runs
+even for allowlisted hosts. It can't rule out DNS rebinding entirely, since
+`fetch()` resolves the name again itself, but both lookups go to Cloudflare's
+resolver. The Worker also has the `global_fetch_strictly_public`
+compatibility flag, so a `fetch()` to another hostname on its own zone goes
+out as if from the public Internet, through that zone's Workers and security
+settings, rather than straight to its origin. (The flag does nothing under
+local workerd, so the tests can't cover it.)
+
+With the allowlist off, Turnstile and the rate limit are the only protection against
 abuse, so watch the Worker's logs (observability is on; each request logs the
 first 8 characters of its session ID, the method, the target and the status)
 after launch, and turn the allowlist on if anything odd shows up.
@@ -349,8 +387,11 @@ node tests/e2e/network/fixture-server.mjs 8790
 ```
 
 Then, after restarting `pnpm dev`, `exec 3<>/dev/tcp/fixture.test/80` and an
-HTTP request in the guest reach the fixture through `/proxy`. Delete
-`.dev.vars` to turn networking off again.
+HTTP request in the guest reach the fixture through `/proxy`. The fixture
+server also does the proxy's DNS (`TEST_DOH_URL`, `tests/support/doh.ts`),
+which knows only the test hosts, so real sites don't resolve with these
+settings; drop `TEST_DOH_URL` from `.dev.vars` to use Cloudflare's DNS and
+reach them instead. Delete `.dev.vars` to turn networking off again.
 
 ### Typing straight after Enter
 
@@ -404,7 +445,13 @@ keys. The fixture server also stands in for `siteverify`
 (`TEST_SITEVERIFY_URL`, a test-only var, and `tests/support/siteverify.ts`,
 which answers as Cloudflare does for the test keys), except in "against
 Cloudflare's siteverify", which checks the always-pass and always-fail keys
-with the real one, so those two tests need the internet.
+with the real one, so those two tests need the internet. It answers DNS over
+HTTPS too (`TEST_DOH_URL`, another test-only var, and `tests/support/doh.ts`:
+the test hosts resolve to a public address, `rebind.test` to loopback), except
+in "against Cloudflare's DNS", which uses the real one, so it needs the
+internet as well, and checks that `127.0.0.1.nip.io` is refused. Shorter
+timeouts (`TEST_PROXY_TIMEOUTS`) let it check the `504` for an upstream that
+never answers, and that a body trickling past its deadline is cut off.
 `worker-handle-session.test.ts` covers what a real `siteverify` can't be made
 to do, with a stubbed `fetch()`: being unreachable or answering garbage, an
 unexpected hostname, and bad tokens and bodies. After `pnpm build`, it also runs the real Worker
@@ -441,8 +488,8 @@ path). It checks
 that after a restore and after a cold boot the guest gets an address and
 fetches from the fixture with bash's `/dev/tcp`; that with the allowlist on an
 unlisted host gets a `403` from the proxy and a listed one works, and with it
-off both work; that `*.local` names and the proxy's own hostname are
-refused; and that every Ruby with a
+off both work; that `*.local` names, a name that resolves to loopback and
+the proxy's own hostname are refused; and that every Ruby with a
 `checks.http` fetches the fixture. They load the page, check that it
 reaches the shell prompt from the saved state without printing any kernel boot
 messages, that the welcome names every version in `rubies/versions.json`, that
@@ -593,7 +640,8 @@ pnpm exec wrangler dev --config dist/server/wrangler.json --env-file "$PWD/tests
 
 The env file's path must be absolute: wrangler reads a relative one from
 `dist/server/` and ignores it without a word if it isn't there. Its
-`TEST_UPSTREAM_OVERRIDES` only affects `fixture.test` and `other.test`; start
+`TEST_UPSTREAM_OVERRIDES` only affects `fixture.test` and `other.test`, and
+its `TEST_DOH_URL` resolves only the test hosts; start
 `node tests/e2e/network/fixture-server.mjs 8790` for those.
 
 ### Credentials

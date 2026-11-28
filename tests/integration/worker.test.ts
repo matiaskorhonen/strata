@@ -1,8 +1,9 @@
 // The Worker under workerd, with `wrangler dev`: /session with Turnstile's
 // test keys, checked by a fake siteverify on the local fixture server
-// (TEST_SITEVERIFY_URL), and /proxy against the same fixture server. Only
-// "against Cloudflare's siteverify" calls the real one, so it needs the
-// internet. Most of it runs the handlers through tests/integration/worker.ts,
+// (TEST_SITEVERIFY_URL), and /proxy against the same fixture server, which
+// also answers DNS over HTTPS (TEST_DOH_URL). Only "against Cloudflare's
+// siteverify" and "against Cloudflare's DNS" call the real ones, so they need
+// the internet. Most of it runs the handlers through tests/integration/worker.ts,
 // without a build; "the Astro build" runs the real Worker from `pnpm build`
 // and is skipped without one.
 import { spawn } from "node:child_process";
@@ -12,6 +13,7 @@ import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fakeDoh } from "../support/doh.ts";
 import { fakeSiteverify, readSiteverifyForm } from "../support/siteverify.ts";
 
 // https://developers.cloudflare.com/turnstile/troubleshooting/testing/
@@ -25,6 +27,8 @@ const SAME_ORIGIN = { "sec-fetch-site": "same-origin", "sec-fetch-dest": "empty"
 let fixture: Server;
 let siteverifyCalls = 0;
 const seen: { url?: string; headers: Record<string, string | string[] | undefined> }[] = [];
+/** Requests to /stall that ended before the fixture answered them. */
+let stallsCancelled = 0;
 
 beforeAll(async () => {
   fixture = createServer(async (req, res) => {
@@ -36,7 +40,28 @@ beforeAll(async () => {
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(fakeSiteverify(form)));
       return;
     }
+    if (req.url?.startsWith("/dns-query?")) {
+      res.writeHead(200, { "content-type": "application/dns-json" }).end(JSON.stringify(fakeDoh(req.url)));
+      return;
+    }
     seen.push({ url: req.url, headers: req.headers });
+    // Never answers; counts it if the Worker gives up on it.
+    if (req.url === "/stall") {
+      res.on("close", () => !res.writableEnded && stallsCancelled++);
+      return;
+    }
+    // Sends the headers and a first line, then one byte a second.
+    if (req.url === "/trickle") {
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.write("first line\n");
+      const timer = setInterval(() => res.write("."), 1000);
+      res.on("close", () => clearInterval(timer));
+      return;
+    }
+    if (req.url === "/redirect-rebind") {
+      res.writeHead(302, { location: "http://rebind.test/" }).end();
+      return;
+    }
     if (req.url === "/redirect-local") {
       res.writeHead(302, { location: "http://localhost:1/" }).end();
       return;
@@ -81,6 +106,7 @@ async function harness(secret = SECRET_PASS, vars: Record<string, string> = {}, 
     TURNSTILE_HOSTNAME: "example.com",
     TEST_UPSTREAM_OVERRIDES: JSON.stringify({ "fixture.test": `http://127.0.0.1:${fixturePort}` }),
     TEST_SITEVERIFY_URL: `http://127.0.0.1:${fixturePort}/siteverify`,
+    TEST_DOH_URL: `http://127.0.0.1:${fixturePort}/dns-query`,
     TURNSTILE_SECRET_KEY: secret,
     SESSION_SECRET: SESSION_SECRET,
     ...vars,
@@ -237,6 +263,27 @@ describe("the Worker", { timeout: 60_000 }, () => {
     expect(await res.text()).toContain("refused redirect");
   });
 
+  it("refuses names that resolve to non-public addresses, directly and through a redirect", async () => {
+    const cookie = await newSession(h);
+    seen.length = 0;
+    for (const [target, address] of [
+      ["http://rebind.test/", "127.0.0.1"],
+      ["http://rebind6.test/", "::ffff:169.254.169.254"],
+    ]) {
+      const r = await proxy(h, target, { headers: { cookie } });
+      expect(r.status).toBe(403);
+      expect(await r.text()).toBe(`strata proxy: refused: ${new URL(target).hostname} resolves to a non-public address (${address})\n`);
+    }
+    expect(seen).toHaveLength(0);
+    const res = await proxy(h, "http://fixture.test/redirect-rebind", { headers: { cookie } });
+    expect(res.status).toBe(403);
+    expect(await res.text()).toContain("refused redirect: rebind.test resolves to a non-public address");
+
+    const missing = await proxy(h, "http://nowhere.test/", { headers: { cookie } });
+    expect(missing.status).toBe(502);
+    expect(await missing.text()).toContain("nowhere.test does not resolve");
+  });
+
   it("rate limits per session, counting writes for more", async () => {
     const cookie = await newSession(h);
     const statuses: number[] = [];
@@ -301,6 +348,43 @@ describe("the Worker with other settings", { timeout: 60_000 }, () => {
     }
   });
 
+  it("answers 504 for a stalled upstream, and cancels the request to it", async () => {
+    const h = await harness(SECRET_PASS, { TEST_PROXY_TIMEOUTS: JSON.stringify({ headersMs: 1000 }) });
+    try {
+      const cookie = await newSession(h);
+      const cancelled = stallsCancelled;
+      const started = Date.now();
+      const res = await proxy(h, "http://fixture.test/stall", { headers: { cookie } });
+      expect(res.status).toBe(504);
+      expect(await res.text()).toBe("strata proxy: no response from http://fixture.test/stall within 1 s\n");
+      expect(Date.now() - started).toBeLessThan(5000);
+      await expect.poll(() => stallsCancelled).toBe(cancelled + 1);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("cuts off a body that trickles past the body deadline", async () => {
+    const h = await harness(SECRET_PASS, { TEST_PROXY_TIMEOUTS: JSON.stringify({ headersMs: 1000, bodyMs: 2500 }) });
+    try {
+      const cookie = await newSession(h);
+      const res = await proxy(h, "http://fixture.test/trickle", { headers: { cookie } });
+      expect(res.status).toBe(200);
+      const started = Date.now();
+      const text = await res.text().catch((e: Error) => `error: ${e.message}`);
+      // Cut short: either an error, or (if the connection closes cleanly) a few dots.
+      expect(text.startsWith("first line\n") || text.startsWith("error:"), text).toBe(true);
+      expect(Date.now() - started).toBeLessThan(6000);
+    } finally {
+      await h.close();
+    }
+  });
+
+  // Not "cancels the upstream request when the guest goes away": under
+  // `wrangler dev`, a client that disconnects never fires the Worker's
+  // request.signal (wrangler's dev proxy holds the connection), so that's
+  // only covered by the unit tests.
+
   it("answers 503 until networking is configured", async () => {
     const h = await harness(SECRET_PASS, { TURNSTILE_SITE_KEY: "" });
     try {
@@ -342,6 +426,29 @@ describe("against Cloudflare's siteverify", { timeout: 60_000 }, () => {
     const res = await realSession(SECRET_FAIL);
     expect(res.status).toBe(403);
     expect(res.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+// The same for DNS: Cloudflare's real DNS over HTTPS, for a name that's
+// public (connecting to the fixture instead) and one that's loopback.
+describe("against Cloudflare's DNS", { timeout: 60_000 }, () => {
+  it("allows a public name and refuses one that resolves to loopback", async () => {
+    const { port } = fixture.address() as AddressInfo;
+    const h = await harness(SECRET_PASS, {
+      TEST_DOH_URL: "",
+      TEST_UPSTREAM_OVERRIDES: JSON.stringify({ "example.com": `http://127.0.0.1:${port}` }),
+    });
+    try {
+      const cookie = await newSession(h);
+      const ok = await proxy(h, "http://example.com/hello", { headers: { cookie } });
+      expect(ok.status, await ok.clone().text()).toBe(200);
+      expect(await ok.text()).toBe("fixture body\n");
+      const refused = await proxy(h, "http://127.0.0.1.nip.io/", { headers: { cookie } });
+      expect(refused.status).toBe(403);
+      expect(await refused.text()).toContain("127.0.0.1.nip.io resolves to a non-public address (127.0.0.1)");
+    } finally {
+      await h.close();
+    }
   });
 });
 

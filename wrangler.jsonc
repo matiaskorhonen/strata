@@ -9,9 +9,13 @@
   "name": "strata",
   "main": "@astrojs/cloudflare/entrypoints/server",
   "compatibility_date": "2026-11-23",
-  // No global_fetch_strictly_public: src/server/hosts.ts already refuses
-  // private and local targets, and the flag would also stop
-  // TEST_UPSTREAM_OVERRIDES from reaching the tests' local fixture server.
+  // global_fetch_strictly_public: the proxy's fetch() goes out as if from
+  // the public Internet, so a hostname on this Worker's own zone goes through
+  // that zone's Workers and security settings rather than straight to its
+  // origin. (src/server/hosts.ts only refuses the proxy's own hostname.) The
+  // flag does nothing under local workerd, so the tests' fixture server on
+  // 127.0.0.1 is still reachable through TEST_UPSTREAM_OVERRIDES.
+  "compatibility_flags": ["global_fetch_strictly_public"],
   // The account comes from CLOUDFLARE_ACCOUNT_ID, so it isn't pinned here.
   "assets": {
     // The adapter points the generated config at dist/client/.
