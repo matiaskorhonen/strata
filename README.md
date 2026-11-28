@@ -535,6 +535,7 @@ It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 | 1.0-961225 | December 1996 | The first 1.0. |
 | 1.2.6 | July 1999 | The last of 1.2, the first stable line after 1.0. |
 | 1.4.6 | August 2000 | The last of 1.4. |
+| 1.6.8 | December 2002 | The last of 1.6, and the last before 1.8. |
 
 `pnpm build:image` builds each one and copies `/opt/ruby/<version>/` and the
 `ruby-<version>` symlink out of its image into `build/rubies/`, which the guest's
@@ -550,10 +551,11 @@ links against, about 450 KiB, or just the binary once another Ruby has run):
 | 1.0-961225 | 79 | 733 KiB | 277 KiB | 605 KiB |
 | 1.2.6 | 136 | 1,290 KiB | 451 KiB | 690 KiB |
 | 1.4.6 | 158 | 1,653 KiB | 570 KiB | 725 KiB |
+| 1.6.8 | 194 | 2,213 KiB | 752 KiB | 760 KiB |
 
 An extension is fetched the first time a script `require`s it (8 KiB for
 1.0's `md5`, 21 KiB for its `socket`), and from 1.2, a library from the
-standard library (`lib/ruby/*.rb`, or `lib/ruby/1.4/*.rb` from 1.4) the first time a script `require`s it.
+standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4) the first time a script `require`s it.
 
 ```bash
 pnpm build:ruby
@@ -743,6 +745,28 @@ extensions link only against libc.
 prime, so its expected output starts at 2. Ctrl-C and the empty
 `loop do end` behave as in 1.2.6. `TCPsocket` is now `TCPSocket` (the old
 name still works), and `checks.http` uses the new one.
+
+#### Ruby 1.6.8
+
+The patch in `patches/ruby-1.6.8/`:
+
+| Patch | Why |
+| --- | --- |
+| `0001-io-glibc-read-data-pending` | As for 1.0 (all-ruby's `glibc-stdio`, which stops at 1.6.8). |
+
+Not patched: 1.6 keeps its `Errno` classes in a hash rather than a table
+sized by `sys_nerr`, so `error.c` no longer refers to it.
+
+Libraries go in `lib/ruby/1.6/` (72 in the top level, 115 files with
+`cgi/`, `irb/`, `net/`, `shell/` and `uri/`) and extensions in
+`lib/ruby/1.6/i686-linux/`: `digest` (with `digest/md5`, `digest/rmd160`,
+`digest/sha1` and `digest/sha2`, replacing `md5`), `etc`, `fcntl`, `nkf`,
+`pty`, `sdbm`, `socket`, `syslog` and `tkutil`. `curses`, `dbm`, `gdbm`,
+`readline` and `tcltklib` are skipped, as for 1.4.6, and the extensions
+link only against libc.
+
+`sample/test.rb` passes in full, and the samples and Ctrl-C behave as in
+1.4.6, except that an empty `loop do end` can now be interrupted too.
 
 ## Layout
 

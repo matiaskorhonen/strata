@@ -100,5 +100,31 @@
         { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
       ]
     }
+  },
+  "1.6.8": {
+    "released": "2002-12-24",
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.6/ruby-1.6.8.tar.gz",
+    "sha256": "70b379501be70a43a49319f76316e7c17ac6480c85447456ee58f93260812cdd",
+    "checks": {
+      "oneLiner": { "code": "print \"Hello from Ruby \", VERSION, \"\\n\"", "output": "Hello from Ruby 1.6.8\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  if n == 0 then 1 else n * fact(n - 1) end",
+          "end",
+          "print fact(30), \"\\n\""
+        ],
+        "output": "265252859812191058636308480000000"
+      },
+      "busyLoop": "loop do x = 1 end",
+      "localOffset": "print Time.now.strftime(\"%z\"), \"\\n\"",
+      "interruptStatus": 1,
+      "http": "require \"socket\"; s = TCPSocket.open(ARGV[0], 80); s.write(\"GET \" + ARGV[1] + \" HTTP/1.0\\r\\nHost: \" + ARGV[0] + \"\\r\\n\\r\\n\"); while line = s.gets; print line; end",
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "sieve.rb", "args": ["30"], "output": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },
+        { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
+      ]
+    }
   }
 }
