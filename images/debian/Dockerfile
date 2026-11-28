@@ -6,18 +6,28 @@ FROM i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# curl, htop, less and procps (top, ps, free) are for people poking around
-# the guest; nothing in the image needs them.
+# curl, htop, less, procps (top, ps, free) and the editors are for people
+# poking around the guest; nothing in the image needs them. The editors:
+# - vim, not vim-nox, which only adds Lua, Perl, Python 3, Ruby and Tcl
+#   scripting and pulls in libpython3 and Debian's own Ruby (confusing next
+#   to the historic ones). vim-runtime is most of the ~2,000 files they add
+#   to fs.json (which the page downloads before boot).
+# - nano, the one newcomers try first.
+# - mg, a small emacs-like editor instead of emacs-nox, whose thousands of
+#   Lisp files would be in fs.json and fetched over 9p on its first start.
 RUN apt-get update --error-on=any && \
     apt-get install -y --no-install-recommends \
         curl \
         htop \
         less \
         linux-image-686 \
+        mg \
+        nano \
         netbase \
         procps \
         systemd-sysv \
         tzdata \
+        vim \
     && apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
