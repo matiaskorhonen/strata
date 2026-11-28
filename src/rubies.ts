@@ -45,11 +45,11 @@ export function welcomeText(
     ...(disk
       ? [
           disk.kept
-            ? `Files in ${BOLD(`${disk.mount}/`)} are kept in this browser; everything else goes when you leave.`
+            ? `Files in ${BOLD(`${disk.mount}/`)} are kept in this browser; everything else is lost when you leave.`
             : `Files in ${BOLD(`${disk.mount}/`)} won't be kept this time (see the top of the page).`,
         ]
       : []),
-    DIM("The clock and time zone are set from your browser's."),
+    DIM("The clock and time zone come from your browser."),
     ...(network ? [DIM("The network does plain HTTP only, through this site's proxy.")] : []),
     "",
   ];

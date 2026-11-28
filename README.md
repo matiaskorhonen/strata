@@ -60,7 +60,7 @@ Above the first prompt, the page prints a short welcome: every Ruby in `rubies/v
 
 ### The guest's clock
 
-The guest's clock and time zone are set from the browser's:
+The guest takes its clock and time zone from the browser:
 
 - On a cold boot, the kernel reads the time from v86's RTC, which starts at the host's time.
 - After a restore, the RTC and the kernel's clock both hold the time the state was saved at, and the kernel only reads the RTC at boot. So the machine has a second serial port (`uart1` in `v86MachineOptions`, `/dev/ttyS1` in the guest), and the page writes `Date.now()` to it, as Unix seconds to the millisecond on one line. A systemd service in the guest, `strata-control` (`images/debian/control/`), reads lines from `/dev/ttyS1` with echo off, runs `date -s` with each and answers `ok <seconds>` on the same port. Nothing is typed into the shell.

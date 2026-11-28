@@ -67,7 +67,7 @@ const diskRequest = attachDisk({ size: diskBytes(guest) });
 
 const plan = await planBoot(guest, base, v86Version, {
   onStateDownload: (bytes) =>
-    term.write(DIM(`Restoring saved state (${(bytes / 2 ** 20).toFixed(1)} MiB)...`)),
+    term.write(DIM(`Restoring saved state (${(bytes / 2 ** 20).toFixed(1)} MiB)…`)),
 });
 if (plan.mode === "cold" && plan.rejected) {
   console.warn(`strata: not using the saved state (${plan.reason}); cold booting`);
@@ -117,7 +117,7 @@ if (siteKey) {
       else if (state === "failed") {
         console.warn(`strata: no network session (${detail})`);
         showNetwork("Networking is unavailable: the check didn't pass. Reload the page to try again.");
-      } else if (state === "expired") showNetwork("The network session expired; renewing it...");
+      } else if (state === "expired") showNetwork("The network session expired; renewing it…");
     },
   });
 } else {

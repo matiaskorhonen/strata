@@ -31,13 +31,13 @@ describe("welcomeText", () => {
 
   it("says where the clock comes from, and stays short", () => {
     const lines = plain(welcomeText([ruby("0.95", "1995-12-21")]));
-    expect(lines.join("\n")).toContain("time zone are set from your browser's");
+    expect(lines.join("\n")).toContain("time zone come from your browser");
     expect(lines.length).toBeLessThanOrEqual(8);
   });
 
   it("says whether files in the disk's mount are kept", () => {
     const kept = plain(welcomeText([ruby("0.95", "1995-12-21")], { disk: { mount: "~/work", kept: true } }));
-    expect(kept).toContain("Files in ~/work/ are kept in this browser; everything else goes when you leave.");
+    expect(kept).toContain("Files in ~/work/ are kept in this browser; everything else is lost when you leave.");
     const lost = plain(welcomeText([ruby("0.95", "1995-12-21")], { disk: { mount: "~/work", kept: false } }));
     expect(lost).toContain("Files in ~/work/ won't be kept this time (see the top of the page).");
     const both = plain(

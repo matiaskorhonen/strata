@@ -42,7 +42,7 @@ export function showDisk(root: HTMLElement, attached: AttachedDisk): DiskStatus 
   const render = () => {
     let text: string;
     if (state === "failed") text = `${MOUNT} couldn't be mounted`;
-    else if (!disk.persistent) text = `${MOUNT} won't be kept: ${reason ?? "it isn't being saved"}`;
+    else if (!disk.persistent) text = `${MOUNT} won't be kept: ${reason ?? "it's stored only in memory"}`;
     else if (state !== "ok") text = `${MOUNT}: mounting…`;
     else if (flushError) text = `${MOUNT}: couldn't save (${flushError}); retrying`;
     else text = `${MOUNT} is kept in this browser · ${mib(disk.storedBytes)}`;
