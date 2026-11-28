@@ -76,6 +76,10 @@ COPY root.bashrc /root/.bashrc
 COPY console/strata-quiet-console.service /etc/systemd/system/strata-quiet-console.service
 RUN systemctl enable strata-quiet-console.service
 
+# The soft-lockup detector's reports after a tab has been in the background are
+# false alarms that get past the console level (see the file).
+COPY sysctl/50-strata-watchdog.conf /etc/sysctl.d/50-strata-watchdog.conf
+
 # The page's control service: clock, zone, network, console size and the
 # persistent disk, from lines the page sends on the second serial port. The
 # disk (/dev/sda, which the page keeps in IndexedDB) is mounted at /root/work

@@ -140,6 +140,16 @@ describe("dohResolver", () => {
     const garbage = dohResolver("https://dns.test/", async () => new Response("<html>"));
     await expect(garbage("example.com", signal)).rejects.toThrow("malformed DNS answer");
   });
+
+  it("refuses an answer without a status or with an Answer that isn't a list, but skips records it can't read", async () => {
+    for (const bad of [null, [], {}, { Status: "0" }, { Status: 0, Answer: {} }, { Status: 0, TC: "yes" }]) {
+      const resolve = dohResolver("https://dns.test/", doh({ A: bad, AAAA: { Status: 0 } }).fetch);
+      await expect(resolve("example.com", signal), JSON.stringify(bad)).rejects.toThrow("malformed DNS answer");
+    }
+    const odd = { Status: 0, Answer: [null, { name: "example.com", type: "1", data: "1.1.1.1" }, { name: "example.com", type: 1, data: "1.0.0.1" }] };
+    const resolve = dohResolver("https://dns.test/", doh({ A: odd, AAAA: { Status: 0 } }).fetch);
+    expect(await resolve("example.com", signal)).toEqual(["1.0.0.1"]);
+  });
 });
 
 describe("addressesFromAnswer", () => {

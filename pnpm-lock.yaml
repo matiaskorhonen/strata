@@ -167,16 +167,16 @@ importers:
   .:
     dependencies:
       '@astrojs/cloudflare':
-        specifier: 14.4.9
+        specifier: ^14.4.9
         version: 14.4.9(@types/node@24.19.2)(astro@7.4.13(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1))(esbuild@0.28.2)(workerd@1.20261123.1)(wrangler@4.168.0(@types/node@24.19.2)(vitest@5.1.2(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1))))(yaml@2.9.1)
       '@fontsource/monaspace-neon':
-        specifier: 5.3.0
+        specifier: ^5.3.0
         version: 5.3.0
       '@webtui/css':
         specifier: 0.1.10
         version: 0.1.10
       astro:
-        specifier: 7.4.13
+        specifier: ^7.4.13
         version: 7.4.13(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1)
       ghostty-web:
         specifier: 0.4.0
@@ -184,27 +184,30 @@ importers:
       v86:
         specifier: 0.5.476
         version: 0.5.476
+      valibot:
+        specifier: ^1.5.0
+        version: 1.5.0(typescript@7.0.2)
     devDependencies:
       '@playwright/test':
-        specifier: 1.65.1
+        specifier: ^1.65.1
         version: 1.65.1
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
       fake-indexeddb:
-        specifier: 6.2.8
+        specifier: ^6.2.8
         version: 6.2.8
       figlet:
-        specifier: 1.13.0
+        specifier: ^1.13.0
         version: 1.13.0
       typescript:
-        specifier: 7.0.2
+        specifier: ~7.0.2
         version: 7.0.2
       vitest:
-        specifier: 5.1.2
+        specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1))
       wrangler:
-        specifier: 4.168.0
+        specifier: ^4.168.0
         version: 4.168.0(@types/node@24.19.2)(vitest@5.1.2(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(yaml@2.9.1)))
 
 packages:
@@ -2143,6 +2146,14 @@ packages:
   v86@0.5.476:
     resolution: {integrity: sha512-3mDiu+vYHfh+iVL7KS3xNvy3s6pVma2BeA7u4i6PH1BqTAtEeKdSVPGZ6n/dgJMUc6irh9Zu7G8aMcGy7FF1Nw==}
 
+  valibot@1.5.0:
+    resolution: {integrity: sha512-nil6AkP2TChWL43Z5uJ6GTxX01CUA+g8LWUM+N/rB9NBbkUMaUsi9PUNzlUPgoKASgmx9f7eGOYpJ04/fSa6FQ==}
+    peerDependencies:
+      typescript: '>=5'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
   verkit@0.5.0:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
@@ -4061,6 +4072,10 @@ snapshots:
       ufo: 1.6.4
 
   v86@0.5.476: {}
+
+  valibot@1.5.0(typescript@7.0.2):
+    optionalDependencies:
+      typescript: 7.0.2
 
   verkit@0.5.0: {}
 

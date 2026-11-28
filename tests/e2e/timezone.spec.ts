@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.mjs";
+import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.ts";
 import { browserOffset, expectGuestClock, expectGuestZone, firstLineOf, waitForPromptLine } from "./terminal";
 
 // The page sends the browser's IANA zone to the guest along with the time.

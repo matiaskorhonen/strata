@@ -9,7 +9,7 @@
 // With no argument, tests every version in rubies/versions.json.
 import { spawnSync } from "node:child_process";
 import { buildRuby } from "./build-ruby.mjs";
-import { loadVersions, rubyCommand, selectVersions } from "./rubies.mjs";
+import { loadVersions, rubyCommand, selectVersions } from "./rubies.ts";
 
 if (process.argv.length > 3) {
   console.error("usage: test-ruby.mjs [version]   (a key in rubies/versions.json; default: all)");

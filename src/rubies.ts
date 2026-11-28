@@ -1,5 +1,5 @@
 // Helpers for the historic Rubies in rubies/versions.json that the page needs
-// as well as the build scripts. No imports, so scripts/rubies.mjs (under
+// as well as the build scripts. No imports, so scripts/rubies.ts (under
 // Node) and the page can both use it.
 
 /** The command a version is installed as, in its image and in the guest. */
