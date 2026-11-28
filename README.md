@@ -524,7 +524,7 @@ GitHub, and survive deploys; see [Networking](#networking).
 Old Ruby releases are built separately from the guest image, for 32-bit x86
 in an `i386/debian:bookworm` container (`rubies/Dockerfile`). Each one comes
 from its release tarball, pinned by SHA-256 in `rubies/versions.json`, plus a
-patch series in `patches/ruby-<version>/`, applied in order with `patch -p1`.
+patch series in `rubies/patches/<version>/`, applied in order with `patch -p1`.
 It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 `/usr/local/bin`; the release's `sample/` directory is copied to
 `/opt/ruby/<version>/sample/`. So far there are:
@@ -606,7 +606,7 @@ Everything about a version is in its `rubies/versions.json` entry, which
    arguments from `$ARGV`; 0.95 has `while TRUE` but no `loop do`; 1.0 has
    both), so write the checks in that version's dialect, and pick samples it
    ships.
-2. Put its patch series in `patches/ruby-<version>/`, if it needs one.
+2. Put its patch series in `rubies/patches/<version>/`, if it needs one.
 3. Run `pnpm test:ruby <version>` until it passes, then `pnpm build:image` and
    `pnpm test:e2e`, which pick it up automatically.
 
@@ -650,7 +650,7 @@ constants are spelt `%name` and `true` is `%TRUE`, the arguments are
 built into the interpreter (as `dbm` would be, given `<ndbm.h>`), so the
 install is just `bin/ruby`.
 
-The patches in `patches/ruby-0.49/`:
+The patches in `rubies/patches/0.49/`:
 
 | Patch | Why |
 | --- | --- |
@@ -679,7 +679,7 @@ guest's `netbase`). Ctrl-C kills it with SIGINT, as for 0.95.
 
 #### Ruby 0.95
 
-The patches in `patches/ruby-0.95/`:
+The patches in `rubies/patches/0.95/`:
 
 | Patch | Why |
 | --- | --- |
@@ -701,7 +701,7 @@ the test fails if anything else fails, or if that case starts passing.
 
 #### Ruby 1.0-961225
 
-The patches in `patches/ruby-1.0-961225/`:
+The patches in `rubies/patches/1.0-961225/`:
 
 | Patch | Why |
 | --- | --- |
@@ -744,7 +744,7 @@ like 0.95's `array 2`.
 
 #### Ruby 1.2.6
 
-The patches in `patches/ruby-1.2.6/`:
+The patches in `rubies/patches/1.2.6/`:
 
 | Patch | Why |
 | --- | --- |
@@ -770,7 +770,7 @@ in 1.0, so `checks.interruptStatus` is 1, and 1.0's uninterruptible empty
 
 #### Ruby 1.4.6
 
-The patches in `patches/ruby-1.4.6/`, the same two as 1.2.6's:
+The patches in `rubies/patches/1.4.6/`, the same two as 1.2.6's:
 
 | Patch | Why |
 | --- | --- |
@@ -791,7 +791,7 @@ name still works), and `checks.http` uses the new one.
 
 #### Ruby 1.6.8
 
-The patch in `patches/ruby-1.6.8/`:
+The patch in `rubies/patches/1.6.8/`:
 
 | Patch | Why |
 | --- | --- |
@@ -819,7 +819,7 @@ images/debian/clock/       Guest service that sets the clock from the second ser
 images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
-patches/ruby-<version>/    Patch series applied to each Ruby release
+rubies/patches/<version>/  Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
 .github/workflows/ci.yml   CI: unit tests, image build, e2e tests and deployment
 images/debian/network/     systemd-networkd config for the guest's NIC, brought up on "net up"
