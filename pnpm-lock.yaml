@@ -184,6 +184,9 @@ importers:
       v86:
         specifier: 0.5.476
         version: 0.5.476
+      valibot:
+        specifier: 1.5.0
+        version: 1.5.0(typescript@7.0.2)
     devDependencies:
       '@playwright/test':
         specifier: 1.65.1
@@ -2136,6 +2139,14 @@ packages:
   v86@0.5.476:
     resolution: {integrity: sha512-3mDiu+vYHfh+iVL7KS3xNvy3s6pVma2BeA7u4i6PH1BqTAtEeKdSVPGZ6n/dgJMUc6irh9Zu7G8aMcGy7FF1Nw==}
 
+  valibot@1.5.0:
+    resolution: {integrity: sha512-nil6AkP2TChWL43Z5uJ6GTxX01CUA+g8LWUM+N/rB9NBbkUMaUsi9PUNzlUPgoKASgmx9f7eGOYpJ04/fSa6FQ==}
+    peerDependencies:
+      typescript: '>=5'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
   verkit@0.5.0:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
@@ -4052,6 +4063,10 @@ snapshots:
       ufo: 1.6.4
 
   v86@0.5.476: {}
+
+  valibot@1.5.0(typescript@7.0.2):
+    optionalDependencies:
+      typescript: 7.0.2
 
   verkit@0.5.0: {}
 

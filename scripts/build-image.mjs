@@ -21,7 +21,7 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { buildRuby } from "./build-ruby.mjs";
 import { dockerBuild } from "./docker-cache.mjs";
-import { loadVersions, root, rubyCommand } from "./rubies.mjs";
+import { loadVersions, root, rubyCommand } from "./rubies.ts";
 
 // Python >= 3.14 ships zstd in the standard library, which the tools use.
 const PYTHON_IMAGE =

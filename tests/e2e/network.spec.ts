@@ -6,7 +6,7 @@
 // @real-turnstile stubs Turnstile's widget and blocks Cloudflare, and the
 // fixture server stands in for siteverify, so they don't depend on Turnstile.
 import { expect, type Page, test } from "@playwright/test";
-import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.mjs";
+import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.ts";
 import {
   bootMode,
   expectGuestClock,

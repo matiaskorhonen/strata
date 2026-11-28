@@ -3,24 +3,27 @@
 // from. `scripts/build-state.mjs` writes `state.json` next to it describing
 // both; the page checks it before using the state and cold boots otherwise.
 //
-// This module has no imports so the Node build script can load it directly.
+// The Node build script loads this module directly, so it imports nothing but
+// packages (no path aliases or Vite-only modules).
+import * as v from "valibot";
 
 export const STATE_MANIFEST_VERSION = 2;
 
-export interface StateManifest {
-  version: typeof STATE_MANIFEST_VERSION;
+const StateManifest = v.object({
+  version: v.literal(STATE_MANIFEST_VERSION),
   /** SHA-256 (hex) of the guest's 9p index, `fs.json`, the state was saved against. */
-  fsJsonSha256: string;
+  fsJsonSha256: v.string(),
   /** v86 npm version that saved the state. */
-  v86Version: string;
-  memoryMiB: number;
-  cmdline: string;
+  v86Version: v.string(),
+  memoryMiB: v.number(),
+  cmdline: v.string(),
   /** Size of `state.bin.zst` in bytes. */
-  stateBytes: number;
+  stateBytes: v.pipe(v.number(), v.safeInteger()),
   /** SHA-256 (hex) of `state.bin.zst`, so a missing or damaged file is caught before v86 sees it. */
-  stateSha256: string;
-  builtAt: string;
-}
+  stateSha256: v.string(),
+  builtAt: v.string(),
+});
+export type StateManifest = v.InferOutput<typeof StateManifest>;
 
 /** What the page is about to boot, to compare against the manifest. */
 export type StateExpectation = Pick<
@@ -35,10 +38,11 @@ export type StateCheck = { ok: true; manifest: StateManifest } | { ok: false; re
  * the parsed `state.json`, or anything else if it was missing or malformed.
  */
 export function checkStateManifest(manifest: unknown, expected: StateExpectation): StateCheck {
-  if (typeof manifest !== "object" || manifest === null) {
+  if (!v.is(v.looseObject({}), manifest)) {
     return { ok: false, reason: "no state manifest" };
   }
-  const m = manifest as Partial<StateManifest>;
+  // The specific reasons first, then the shape of the rest.
+  const m: Record<string, unknown> = manifest;
   if (m.version !== STATE_MANIFEST_VERSION) {
     return { ok: false, reason: `unsupported manifest version ${JSON.stringify(m.version)}` };
   }
@@ -51,10 +55,9 @@ export function checkStateManifest(manifest: unknown, expected: StateExpectation
       };
     }
   }
-  if (typeof m.stateSha256 !== "string" || !Number.isSafeInteger(m.stateBytes)) {
-    return { ok: false, reason: "manifest does not describe the state file" };
-  }
-  return { ok: true, manifest: m as StateManifest };
+  const parsed = v.safeParse(StateManifest, manifest);
+  if (!parsed.success) return { ok: false, reason: "manifest does not describe the state file" };
+  return { ok: true, manifest: parsed.output };
 }
 
 /**

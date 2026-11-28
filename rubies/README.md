@@ -9,7 +9,7 @@ are built into the guest image and tested is in the main README's
 ## Adding a version
 
 Everything about a version is in its `rubies/versions.json` entry, which
-`scripts/rubies.mjs` validates; no script or test names a version. To add one:
+`scripts/rubies.ts` validates; no script or test names a version. To add one:
 
 1. Add an entry keyed by the version (lowercase letters, digits, `.`, `_` and
    `-`, since it names the Docker tag and the `ruby-<version>` command). Use

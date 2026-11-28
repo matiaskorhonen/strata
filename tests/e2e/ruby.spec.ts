@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.mjs";
+import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.ts";
 import {
   acceptedLines,
   countAcceptedLines,
