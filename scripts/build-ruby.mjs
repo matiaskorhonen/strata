@@ -2,8 +2,7 @@
 // Build a historic Ruby for 32-bit x86 in Docker:
 //
 //   docker build --platform linux/386 -f rubies/Dockerfile
-//       --build-context patches=patches/   (series in patches/ruby-<version>/)
-//       --tag strata/ruby-<version>
+//       --tag strata/ruby-<version> rubies/   (series in rubies/patches/<version>/)
 //
 // The tarball URL and SHA-256 come from rubies/versions.json. The image has
 // Ruby in /opt/ruby/<version>/ and a ruby-<version> symlink on the PATH.
@@ -25,7 +24,6 @@ export function buildRuby({ version, url, sha256 }) {
     ...dockerBuild(rubyCommand(version)),
     "--platform", "linux/386",
     "--file", join(root, "rubies", "Dockerfile"),
-    "--build-context", `patches=${join(root, "patches")}`,
     "--build-arg", `RUBY_VERSION=${version}`,
     "--build-arg", `RUBY_TARBALL_URL=${url}`,
     "--build-arg", `RUBY_TARBALL_SHA256=${sha256}`,

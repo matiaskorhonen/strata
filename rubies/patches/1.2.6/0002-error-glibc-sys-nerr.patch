@@ -1,0 +1,20 @@
+glibc 2.32 stopped exporting sys_nerr to newly linked programs, so
+error.c's Errno class table no longer links. Under glibc, size it with a
+constant above Linux's largest errno (133) instead. all-ruby's
+error-sysnerr2.diff only applies on FreeBSD, where the symbol is const.
+
+diff --git a/error.c b/error.c
+--- a/error.c
++++ b/error.c
+@@ -466,7 +466,10 @@
+ static VALUE *syserr_list;
+ #endif
+ 
+-#ifndef NT
++#ifdef __GLIBC__
++/* glibc 2.32 no longer exports sys_nerr to new programs. */
++#define sys_nerr 255
++#elif !defined NT
+ extern int sys_nerr;
+ #endif
+ 

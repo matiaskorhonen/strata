@@ -1,0 +1,17 @@
+time.c uses localtime(), gmtime() and strftime() without <time.h>, so
+they're implicitly declared to return int. That's harmless on i386, where
+an int and a pointer are the same size, and GCC 12 only warns, but GCC 14
+rejects the conversions. From all-ruby's time-time2.diff.
+
+diff --git a/time.c b/time.c
+index 05f477c..ec9dc82 100644
+--- a/time.c
++++ b/time.c
+@@ -14,6 +14,7 @@
+ #include <sys/types.h>
+ #include <sys/time.h>
+ #include <sys/times.h>
++#include <time.h>
+ 
+ static VALUE C_Time;
+ extern VALUE M_Comparable;

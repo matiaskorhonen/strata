@@ -1,0 +1,17 @@
+struct_new() ends its argument list with va_end(vargs), a variable that
+doesn't exist; <varargs.h>'s va_end ignored its argument, but <stdarg.h>'s
+doesn't. From all-ruby's struct-va_end2.diff.
+
+diff --git a/struct.c b/struct.c
+index b720bc2..d7234f3 100644
+--- a/struct.c
++++ b/struct.c
+@@ -99,7 +99,7 @@ struct_new(char *name, ...)
+ 	struct_add(st, mem, va_arg(args, VALUE));
+     }
+ 
+-    va_end(vargs);
++    va_end(args);
+     GC_UNLINK;
+ 
+     return st;

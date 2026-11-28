@@ -524,24 +524,42 @@ GitHub, and survive deploys; see [Networking](#networking).
 Old Ruby releases are built separately from the guest image, for 32-bit x86
 in an `i386/debian:bookworm` container (`rubies/Dockerfile`). Each one comes
 from its release tarball, pinned by SHA-256 in `rubies/versions.json`, plus a
-patch series in `patches/ruby-<version>/`, applied in order with `patch -p1`.
+patch series in `rubies/patches/<version>/`, applied in order with `patch -p1`.
 It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 `/usr/local/bin`; the release's `sample/` directory is copied to
-`/opt/ruby/<version>/sample/`. So far there are two: Ruby 0.95, the first public
-release (December 1995), and Ruby 1.0-961225, the first 1.0 (December 1996).
+`/opt/ruby/<version>/sample/`. So far there are:
+
+| Version | Released | |
+| --- | --- | --- |
+| 0.49 | July 1994 | The oldest release that survives, from before Ruby was public. |
+| 0.95 | December 1995 | The first public release. |
+| 1.0-961225 | December 1996 | The first 1.0. |
+| 1.2.6 | July 1999 | The last of 1.2, the first stable line after 1.0. |
+| 1.4.6 | August 2000 | The last of 1.4. |
+| 1.6.8 | December 2002 | The last of 1.6, and the last before 1.8. |
 
 `pnpm build:image` builds each one and copies `/opt/ruby/<version>/` and the
 `ruby-<version>` symlink out of its image into `build/rubies/`, which the guest's
-Dockerfile copies over its root (`COPY --from=rubies . /`), so `ruby-0.95` and
-`ruby-1.0-961225` are on the guest's PATH without any compilers or build
-dependencies in the guest. Ruby 0.95 adds 58 files to the 9p store: 434 KiB,
-164 KiB compressed. The first `ruby-0.95` after a page load fetches about
-580 KiB: the binary and the `libm` and `libcrypt` it links against.
-Ruby 1.0-961225 adds 79 files and a symlink: 751 KiB, 281 KiB compressed. Its
-first run after a page load fetches about 610 KiB (its 160 KiB binary plus the
-same `libm` and `libcrypt`), or just the binary if `ruby-0.95` has already run.
+Dockerfile copies over its root (`COPY --from=rubies . /`), so every
+`ruby-<version>` is on the guest's PATH without any compilers or build
+dependencies in the guest. What each adds to the 9p store, and what its first
+run after a page load fetches, as `pnpm test:e2e` logs it: just the binary,
+since the guest has already loaded `libm`, plus `libcrypt` (about 85 KiB)
+for whichever Ruby runs first (in the tests, 0.49):
+
+| Version | Files | Size | Compressed | First run fetches |
+| --- | --- | --- | --- | --- |
+| 0.49 | 55 | 344 KiB | 112 KiB | 97 KiB (182 KiB with `libcrypt`) |
+| 0.95 | 58 | 434 KiB | 164 KiB | 130 KiB |
+| 1.0-961225 | 79 | 733 KiB | 277 KiB | 156 KiB |
+| 1.2.6 | 136 | 1,290 KiB | 451 KiB | 238 KiB |
+| 1.4.6 | 158 | 1,653 KiB | 570 KiB | 275 KiB |
+| 1.6.8 | 194 | 2,213 KiB | 752 KiB | 312 KiB |
+
 An extension is fetched the first time a script `require`s it (8 KiB for
-`md5`, 21 KiB for `socket`).
+1.0's `md5`, 21 KiB for its `socket`), and from 1.2, so is a file from the
+standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from
+1.4).
 
 ```bash
 pnpm build:ruby
@@ -560,111 +578,11 @@ just that one.
 
 ### Adding a version
 
-Everything about a version is in its `rubies/versions.json` entry, which
-`scripts/rubies.mjs` validates; no script or test names a version. To add one:
-
-1. Add an entry keyed by the version (lowercase letters, digits, `.`, `_` and
-   `-`, since it names the Docker tag and the `ruby-<version>` command). Use
-   the release's full name, as in its tarball (`ruby-<version>.tar.gz`) and
-   in all-ruby: `1.0-961225`, not `1.0`, which the later snapshots
-   1.0-971002 to 1.0-971225 also called themselves. The command is longer to
-   type, but it never needs renaming, and the key, install directory and
-   command name stay the same string:
-
-   | Field | |
-   | --- | --- |
-   | `released` | The release date, `YYYY-MM-DD`, shown in the page's welcome. |
-   | `url`, `sha256` | The release tarball and its SHA-256. |
-   | `knownTestFailures` | Optional: `sample/test.rb` cases that fail because of bugs in the release itself. |
-   | `checks.oneLiner` | `code` run with `-e` and its exact `output`, for `test:ruby` and the e2e tests. |
-   | `checks.stdin` | A `script` (an array of lines) typed on stdin in the e2e tests, and the first line of its `output`. |
-   | `checks.busyLoop` | Code for `-e` that never finishes, interrupted with Ctrl-C in the e2e tests. |
-   | `checks.interruptStatus` | Optional: the exit status expected after that Ctrl-C, if it isn't 130 (killed by SIGINT). Ruby 1.0 raises `Interrupt` and exits with 1. |
-   | `checks.http` | Optional: code for `-e` that makes a plain HTTP GET with whatever the version has and prints the response, run as `ruby -e <code> <host> <path>` by the networking e2e test. Leave it out for a version with nothing usable (Ruby 0.95 has no socket extension). |
-   | `checks.samples` | Bundled `sample/` scripts for `test:ruby`: `script`, optional `args`, and exact `output`. |
-
-   Syntax varies between releases (0.95 has `while TRUE` but no `loop do`;
-   1.0 has both), so write the checks in that version's dialect, and pick
-   samples it ships.
-2. Put its patch series in `patches/ruby-<version>/`, if it needs one.
-3. Run `pnpm test:ruby <version>` until it passes, then `pnpm build:image` and
-   `pnpm test:e2e`, which pick it up automatically.
-
-The tarball URL and the workarounds come from
-[ruby/all-ruby](https://github.com/ruby/all-ruby). Every version is configured
-with `CC="gcc -std=gnu89 -fcommon"`: `-fcommon` because several files define the
-same globals (GCC 10 made that a link error), and `-std=gnu89` because it is the
-dialect the code was written in. It's also configured with
-`--host=i686-pc-linux`: these releases' `config.guess` reads `uname -m`, which
-is `i686` under emulation but `x86_64` when an x86_64 host runs the container
-natively, as CI does, and it doesn't recognise `x86_64`. Ruby 1.0 names the
-directory its extensions install to after the host, so without `--host` they
-would land in `lib/ruby/-/` on CI and `lib/ruby/i686-linux/` locally.
-
-#### Ruby 0.95
-
-The patches in `patches/ruby-0.95/`:
-
-| Patch | Why |
-| --- | --- |
-| `0001-convert-varargs-to-stdarg` | GCC no longer implements `<varargs.h>`; the variadic functions now use `<stdarg.h>` with prototypes (generated with all-ruby's converter). |
-| `0002-include-errno-h` | `extern int errno;` doesn't link against glibc's thread-local `errno`; `ruby.h` now includes `<errno.h>`. |
-| `0003-glob-use-alloca-h` | `glob.c` declared `alloca()` as an external function under GCC, and glibc has none; it now includes `<alloca.h>`. |
-| `0004-io-glibc-read-data-pending` | `io.c` didn't recognise modern glibc's stdio and fell back to an undefined `ReadDataPending()`; it now reads glibc's buffer pointers. |
-
-Not patched: `sys_errlist` only appears in `missing/strerror.c`, which isn't
-built because `configure` finds `strerror`, and nothing in `ext/` is enabled in
-0.95's `ext/Setup` (bar `tkutil`, which is skipped without Tk), so there are no
-shared libraries to link.
-
-One case in `sample/test.rb` fails, and is expected to: `array 2`, because
-`[0, 1, 2, 3, 4][1..3]` returns `[]`. That's a bug in 0.95 itself
-(`beg_len()` in `array.c` tests `beg < end` where it means `beg > end`), so it
-is left alone and listed under `knownTestFailures` in `rubies/versions.json`;
-the test fails if anything else fails, or if that case starts passing.
-
-#### Ruby 1.0-961225
-
-The patches in `patches/ruby-1.0-961225/`:
-
-| Patch | Why |
-| --- | --- |
-| `0001-convert-varargs-to-stdarg` | As for 0.95, generated with all-ruby's converter. |
-| `0002-glob-use-alloca-h` | As for 0.95 (all-ruby's `glob-alloca`, the same change at a different line). |
-| `0003-io-glibc-read-data-pending` | As for 0.95. 1.0 already tests `_STDIO_USES_IOSTREAM` and `_IO_fpos_t`, but modern glibc defines neither, so it now tests `__GLIBC__` too (all-ruby's `glibc-stdio`). |
-| `0004-error-glibc-sys-nerr` | `error.c` sizes its table of `Errno` classes with `sys_nerr`, which glibc 2.32 stopped exporting to newly linked programs. Under glibc it now uses 255, above Linux's largest errno (133). all-ruby only patches this on FreeBSD, with `error-sysnerr`. |
-
-Not patched: 0.95's `errno` patch isn't needed, because every file that
-declares `extern int errno;` includes `<errno.h>` first, so the declaration
-expands to glibc's macro. `strerror` is found by `configure`, as for 0.95, so
-`missing/strerror.c` (the other user of `sys_nerr`) isn't built. all-ruby's
-`glob-voidalloca` only matters where `<alloca.h>` isn't included, which
-`0002` rules out.
-
-Unlike 0.95, Ruby 1.0's `ext/extmk.rb` builds every extension that isn't
-listed in `ext/Setup` as a shared library, and `ext/Setup` lists none, so
-`make install` puts six into `/opt/ruby/1.0-961225/lib/ruby/i686-linux/`:
-`etc`, `kconv`, `marshal`, `md5`, `socket` and `tkutil` (`dbm` is skipped
-because there's no `ndbm.h`). They link only against libc (`socket` asks for
-`-lnsl`, but Debian links with `--as-needed` and it uses nothing from it), so
-the guest needs no extra libraries, and each is fetched only when a script
-`require`s it. `tkutil` loads but is no use without Tk. `marshal` and `md5`
-build with warnings that they pass `argv` as a `VALUE` rather than a
-`VALUE *`, which is harmless on 32-bit x86, where both are 32 bits.
-
-Every case in 1.0's `sample/test.rb` passes, including `array 2`, so
-`knownTestFailures` is empty. Its `test.rb` reports results differently from
-0.95's (`not ok <case> <n> -- <caller>`, and `end of test(test: <count>)`),
-and `scripts/test-ruby.mjs` reads both.
-
-One bug in the release matters in the browser: `loop do end`, with an empty
-block, can't be interrupted. Ruby 1.0 handles SIGINT, SIGQUIT and SIGTSTP by
-setting a flag that `rb_eval()` checks after evaluating a node, and `loop` is a
-C `for (;;) rb_yield(Qnil);` that, with nothing in the block, never evaluates
-one. There's no second shell in the page to kill it from, so it needs a reload.
-Any block with something in it (`loop do x = 1 end`, as `checks.busyLoop`
-uses) and `while TRUE; end` stop on Ctrl-C as expected. It's left unpatched,
-like 0.95's `array 2`.
+Everything about a version lives in `rubies/`: its entry in
+`rubies/versions.json`, its patch series in `rubies/patches/<version>/`, and
+its notes. How to add one, the build settings every version shares, and the
+notes on each version's patches, extensions and bugs are in
+[rubies/README.md](rubies/README.md).
 
 ## Layout
 
@@ -674,7 +592,8 @@ images/debian/clock/       Guest service that sets the clock from the second ser
 images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
-patches/ruby-<version>/    Patch series applied to each Ruby release
+rubies/README.md           Adding a Ruby, shared build settings, and notes on each version
+rubies/patches/<version>/  Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
 .github/workflows/ci.yml   CI: unit tests, image build, e2e tests and deployment
 images/debian/network/     systemd-networkd config for the guest's NIC, brought up on "net up"

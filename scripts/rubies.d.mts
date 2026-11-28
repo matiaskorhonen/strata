@@ -44,6 +44,11 @@ export interface RubyVersion {
   sha256: string;
   /** sample/test.rb cases that fail because of bugs in the release itself. */
   knownTestFailures: string[];
+  /**
+   * false for a release whose sample/test.rb isn't a test suite (0.49's
+   * prints its arguments), so test:ruby doesn't run it.
+   */
+  testSuite?: boolean;
   checks: RubyChecks;
 }
 

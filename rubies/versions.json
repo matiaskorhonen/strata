@@ -1,4 +1,34 @@
 {
+  "0.49": {
+    "released": "1994-07-18",
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-0.49.tar.gz",
+    "sha256": "4ad1b6c76b19a04231598ecdf6a1ecf4ff1a32da48f6889a77d7b62c0b7ebde2",
+    "testSuite": false,
+    "checks": {
+      "oneLiner": { "code": "print(\"Hello from Ruby \", $VERSION, \"\\n\")", "output": "Hello from Ruby 0.49\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  if n == 0",
+          "    1",
+          "  else",
+          "    n * fact(n - 1)",
+          "  end",
+          "end",
+          "print(fact(30), \"\\n\")"
+        ],
+        "output": "265252859812191058636308480000000"
+      },
+      "busyLoop": "while %TRUE; end",
+      "localOffset": "print(Time.now.strftime(\"%z\"), \"\\n\")",
+      "http": "s = TCPsocket.open($ARGV[0], \"http\"); s.write(\"GET \" + $ARGV[1] + \" HTTP/1.0\\r\\nHost: \" + $ARGV[0] + \"\\r\\n\\r\\n\"); while line = s.gets; print(line); end",
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "case.rb", "output": "3..5\n" },
+        { "script": "const.rb", "output": "1234\n1268\n" }
+      ]
+    }
+  },
   "0.95": {
     "released": "1995-12-21",
     "url": "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-0.95.tar.gz",
@@ -45,6 +75,84 @@
       "samples": [
         { "script": "fib.rb", "output": "6765\n" },
         { "script": "sieve.rb", "args": ["30"], "output": "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },
+        { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
+      ]
+    }
+  },
+  "1.2.6": {
+    "released": "1999-07-15",
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.2/ruby-1.2.6.tar.gz",
+    "sha256": "74e57fa7ce5228030cf7c0fb82cd8258498dba886c51691705c340fdff663da5",
+    "checks": {
+      "oneLiner": { "code": "print \"Hello from Ruby \", VERSION, \"\\n\"", "output": "Hello from Ruby 1.2.6\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  if n == 0 then 1 else n * fact(n - 1) end",
+          "end",
+          "print fact(30), \"\\n\""
+        ],
+        "output": "265252859812191058636308480000000"
+      },
+      "busyLoop": "loop do x = 1 end",
+      "localOffset": "print Time.now.strftime(\"%z\"), \"\\n\"",
+      "interruptStatus": 1,
+      "http": "require \"socket\"; s = TCPsocket.open(ARGV[0], 80); s.write(\"GET \" + ARGV[1] + \" HTTP/1.0\\r\\nHost: \" + ARGV[0] + \"\\r\\n\\r\\n\"); while line = s.gets; print line; end",
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "sieve.rb", "args": ["30"], "output": "1, 2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },
+        { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
+      ]
+    }
+  },
+  "1.4.6": {
+    "released": "2000-08-16",
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.4/ruby-1.4.6.tar.gz",
+    "sha256": "960b958a8518f690d46264172b12d6cd7473074875cf453e8f03f243ce2af120",
+    "checks": {
+      "oneLiner": { "code": "print \"Hello from Ruby \", VERSION, \"\\n\"", "output": "Hello from Ruby 1.4.6\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  if n == 0 then 1 else n * fact(n - 1) end",
+          "end",
+          "print fact(30), \"\\n\""
+        ],
+        "output": "265252859812191058636308480000000"
+      },
+      "busyLoop": "loop do x = 1 end",
+      "localOffset": "print Time.now.strftime(\"%z\"), \"\\n\"",
+      "interruptStatus": 1,
+      "http": "require \"socket\"; s = TCPSocket.open(ARGV[0], 80); s.write(\"GET \" + ARGV[1] + \" HTTP/1.0\\r\\nHost: \" + ARGV[0] + \"\\r\\n\\r\\n\"); while line = s.gets; print line; end",
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "sieve.rb", "args": ["30"], "output": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },
+        { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
+      ]
+    }
+  },
+  "1.6.8": {
+    "released": "2002-12-24",
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.6/ruby-1.6.8.tar.gz",
+    "sha256": "70b379501be70a43a49319f76316e7c17ac6480c85447456ee58f93260812cdd",
+    "checks": {
+      "oneLiner": { "code": "print \"Hello from Ruby \", VERSION, \"\\n\"", "output": "Hello from Ruby 1.6.8\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  if n == 0 then 1 else n * fact(n - 1) end",
+          "end",
+          "print fact(30), \"\\n\""
+        ],
+        "output": "265252859812191058636308480000000"
+      },
+      "busyLoop": "loop do x = 1 end",
+      "localOffset": "print Time.now.strftime(\"%z\"), \"\\n\"",
+      "interruptStatus": 1,
+      "http": "require \"socket\"; s = TCPSocket.open(ARGV[0], 80); s.write(\"GET \" + ARGV[1] + \" HTTP/1.0\\r\\nHost: \" + ARGV[0] + \"\\r\\n\\r\\n\"); while line = s.gets; print line; end",
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "sieve.rb", "args": ["30"], "output": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },
         { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
       ]
     }

@@ -1,0 +1,17 @@
+crypt() moved from libc to libcrypt, and this configure doesn't look
+for it there, so String#crypt doesn't link. all-ruby passes
+LIBS=-lcrypt to configure for 0.49 to 0.60.
+
+diff --git a/Makefile.in b/Makefile.in
+index 33338c9..d459c9a 100644
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -15,7 +15,7 @@ MAKEINFO = makeinfo
+ 
+ CFLAGS = -g
+ LDFLAGS = @STATIC@ $(CFLAGS)
+-LIBS = @LIBS@
++LIBS = @LIBS@ -lcrypt
+ DEFS = @DEFS@
+ 
+ prefix = /usr/local
