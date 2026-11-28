@@ -681,6 +681,7 @@ It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 | 1.2.6 | July 1999 | The last of 1.2, the first stable line after 1.0. |
 | 1.4.6 | August 2000 | The last of 1.4. |
 | 1.6.8 | December 2002 | The last of 1.6, and the last before 1.8. |
+| 1.8.7-p374 | June 2013 | The last of 1.8, the Ruby of early Rails, and the last before 1.9's YARV. |
 
 `pnpm build:image` builds each one and copies `/opt/ruby/<version>/` and the
 `ruby-<version>` symlink out of its image into `build/rubies/`, which the guest's
@@ -699,6 +700,7 @@ for whichever Ruby runs first (in the tests, 0.49):
 | 1.2.6 | 136 | 1,290 KiB | 451 KiB | 238 KiB |
 | 1.4.6 | 158 | 1,653 KiB | 570 KiB | 275 KiB |
 | 1.6.8 | 194 | 2,213 KiB | 752 KiB | 312 KiB |
+| 1.8.7-p374 | 713 | 10,390 KiB | 3,561 KiB | 412 KiB |
 
 An extension is fetched the first time a script `require`s it (8 KiB for
 1.0's `md5`, 21 KiB for its `socket`), and from 1.2, so is a file from the
