@@ -39,9 +39,9 @@ body {
 }
 
 main {
-  /* An 80-column text column, plus the 2ch of padding a side. */
+  /* An 80-column text column, plus the 2ch of padding a side, at the left
+     edge as a terminal's output would be. */
   max-width: calc(80ch + 2 * 2ch);
-  margin: 0 auto;
   padding: 2lh 2ch;
   display: flex;
   flex-direction: column;
