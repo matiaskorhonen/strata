@@ -1,6 +1,6 @@
 # The persistent disk
 
-The guest has one disk, v86's `hda` (`/dev/sda` in the guest): 256 MiB, ext4 with no partition table, mounted at `/root/work` (`~/work`). Its contents are stored in the browser's IndexedDB, in a database called `strata-disk` for this site only, so files there are still there on the next visit, in this browser. Nothing leaves the browser: there's no export, and no syncing between browsers or devices. Clearing the site's data in the browser erases it.
+The guest has one disk, v86's `hda` (`/dev/sda` in the guest): 256 MiB, ext4 with no partition table, mounted at `/root/work` (`~/work`). Its contents are stored in the browser's IndexedDB, in a database called `strata-disk` for this site only, so files there are still there on the next visit, in this browser. Nothing leaves the browser by itself: there's no syncing between browsers or devices, but files can be [uploaded and downloaded](files.md). Clearing the site's data in the browser erases it.
 
 ## How it's stored
 

@@ -1,0 +1,41 @@
+#!/usr/bin/perl
+# download FILE...
+#
+# Has the page save files from the guest, through strata-files, and waits
+# until it has.
+use strict;
+use warnings;
+use Cwd qw(getcwd);
+use Socket qw(AF_UNIX SOCK_STREAM sockaddr_un);
+
+my $SOCKET = $ENV{STRATA_FILES_SOCKET} || '/run/strata-files.sock';
+
+if (!@ARGV || $ARGV[0] =~ /^(?:-h|--help)$/) {
+    print { @ARGV ? *STDOUT : *STDERR } "usage: download FILE...\nSaves files from the guest to your computer, through the browser.\n";
+    exit(@ARGV ? 0 : 2);
+}
+shift @ARGV if $ARGV[0] eq '--';
+
+sub download {
+    my ($path) = @_;
+    $path = getcwd() . "/$path" if $path !~ m{^/};
+    socket(my $fh, AF_UNIX, SOCK_STREAM, 0)     or return "$!";
+    connect($fh, sockaddr_un($SOCKET))          or return "can't reach strata-files: $!";
+    defined(syswrite $fh, "$path\0")            or return "$!";
+    my $reply = '';
+    while (my $n = sysread $fh, $reply, 4096, length $reply) { }
+    return '' if $reply eq 'ok';
+    return $reply =~ /\Aerror (.+)\z/s ? $1 : 'strata-files stopped';
+}
+
+my $failed = 0;
+for my $file (@ARGV) {
+    my $why = download($file);
+    if ($why eq '') {
+        print "$file: sent to your browser\n";
+    } else {
+        print STDERR "download: $file: $why\n";
+        $failed = 1;
+    }
+}
+exit $failed;

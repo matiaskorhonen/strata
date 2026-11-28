@@ -43,7 +43,8 @@ describe("welcomeText", () => {
     const both = plain(
       welcomeText([ruby("0.95", "1995-12-21")], { network: true, disk: { mount: "~/work", kept: true } }),
     );
-    expect(both.length).toBeLessThanOrEqual(10);
+    expect(both).toContain("Drop files on the page to upload them there; download FILE saves one to your computer.");
+    expect(both.length).toBeLessThanOrEqual(11);
   });
 
   it("ends each line with CRLF, ready for the terminal", () => {

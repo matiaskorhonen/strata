@@ -7,7 +7,7 @@
 // packages (no path aliases or Vite-only modules).
 import * as v from "valibot";
 
-export const STATE_MANIFEST_VERSION = 2;
+export const STATE_MANIFEST_VERSION = 3;
 
 const StateManifest = v.object({
   version: v.literal(STATE_MANIFEST_VERSION),

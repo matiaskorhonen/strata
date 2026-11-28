@@ -1,0 +1,10 @@
+[Unit]
+Description=Move files between the page and the guest over a virtio console port
+
+[Service]
+ExecStart=/usr/local/sbin/strata-files
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
