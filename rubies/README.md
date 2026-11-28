@@ -6,7 +6,7 @@ How to add a historic Ruby to Strata, the build settings every version shares, a
 
 Everything about a version is in its `rubies/versions.json` entry, which `scripts/rubies.ts` validates; no script or test names a version. To add one:
 
-1. Add an entry keyed by the version (lowercase letters, digits, `.`, `_` and `-`, since it names the Docker tag and the `ruby-<version>` command). Use the release's full name, as in its tarball (`ruby-<version>.tar.gz`) and in all-ruby: `1.0-961225`, not `1.0`, which the later snapshots 1.0-971002 to 1.0-971225 also called themselves. The command is longer to type, but it never needs renaming, and the key, install directory and command name stay the same string:
+1. Add an entry keyed by the version: lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit, since it names the Docker tag and the `ruby-<version>` command. Use the tarball's full name (`1.0-961225`, not `1.0`, which the later 1.0 snapshots also called themselves):
 
    | Field | |
    | --- | --- |
@@ -17,13 +17,14 @@ Everything about a version is in its `rubies/versions.json` entry, which `script
    | `checks.oneLiner` | `code` run with `-e` and its exact `output`, for `test:ruby` and the e2e tests. |
    | `checks.stdin` | A `script` (an array of lines) typed on stdin in the e2e tests, and the first line of its `output`. |
    | `checks.busyLoop` | Code for `-e` that never finishes, interrupted with Ctrl-C in the e2e tests. |
+   | `checks.localOffset` | Code for `-e` that prints the UTC offset of `Time.now` like `date +%z` (e.g. `+0530`), for the time zone e2e tests. |
    | `checks.interruptStatus` | Optional: the exit status expected after that Ctrl-C, if it isn't 130 (killed by SIGINT). Ruby 1.0 raises `Interrupt` and exits with 1. |
    | `checks.http` | Optional: code for `-e` that makes a plain HTTP GET with whatever the version has and prints the response, run as `ruby -e <code> <host> <path>` by the networking e2e test. Leave it out for a version with nothing usable (Ruby 0.95 has no socket extension). |
    | `checks.samples` | Bundled `sample/` scripts for `test:ruby`: `script`, optional `args`, and exact `output`. |
 
    Syntax varies between releases (0.49 calls `true` `%TRUE` and reads arguments from `$ARGV`; 0.95 has `while TRUE` but no `loop do`; 1.0 has both), so write the checks in that version's dialect, and pick samples it ships.
 2. Put its patch series in `rubies/patches/<version>/`, if it needs one, and describe the patches and anything else odd about the version in a section of its own below.
-3. Run `pnpm test:ruby <version>` until it passes, then `pnpm build:image` and `pnpm test:e2e`, which pick it up automatically. On Apple silicon, `test:ruby` runs under qemu-user, which maps the program below 2 GiB, so it can pass where CI and the guest (with the heap at `0xb7…`) crash on code that treats addresses as signed (see Ruby 1.2.6's `0003`). Try anything suspicious in the guest too.
+3. Run `pnpm test:ruby <version>` until it passes, then `pnpm build:image` and `pnpm test:e2e`, which pick it up automatically. On Apple silicon, `test:ruby` runs under emulation and can pass where CI and the guest crash (see [Ruby 1.2.6](#ruby-126)), so try anything suspicious in the guest too.
 
 ## Shared build settings
 
@@ -32,6 +33,8 @@ The tarball URL and the workarounds come from [ruby/all-ruby](https://github.com
 The build runs in a tmpfs copy of the source tree. Under emulation, as on Apple silicon, glibc's 32-bit `readdir()` gets the overlay filesystem's 64-bit directory offsets and stops with `EOVERFLOW`, so every directory written in an image layer reads as empty. That went unnoticed while `make install` was a list of `cp`s, but from 1.2, `instruby.rb` globs `lib/*.rb` to install the standard library, and installed none of it. On an x86_64 host the kernel gives 32-bit programs 32-bit offsets, so CI never saw it, and tmpfs offsets fit either way. (The same goes for `Dir[]` and `Dir.entries` in `pnpm test:ruby`'s containers, which is why no check lists a directory. The guest's 9p filesystem is unaffected.)
 
 After `make install`, the binary is stripped (1.2's `instruby.rb` no longer does, which left it at 1.7 MiB) and `libruby.a`, which 1.2 also installs for embedding Ruby in C programs, is removed, since the guest has no compiler.
+
+The build image has no development headers beyond libc's, so extensions that need another library (`curses`, `dbm`, `gdbm`, `readline`, `tcltklib`, and so on) are skipped, and those that build link only against libc. The guest needs no extra libraries for any version, and each extension is fetched only when a script `require`s it.
 
 ## Ruby 0.49
 
@@ -83,7 +86,7 @@ The patches in `rubies/patches/1.0-961225/`:
 
 Not patched: 0.95's `errno` patch isn't needed, because every file that declares `extern int errno;` includes `<errno.h>` first, so the declaration expands to glibc's macro. `strerror` is found by `configure`, as for 0.95, so `missing/strerror.c` (the other user of `sys_nerr`) isn't built. all-ruby's `glob-voidalloca` only matters where `<alloca.h>` isn't included, which `0002` rules out.
 
-Unlike 0.95, Ruby 1.0's `ext/extmk.rb` builds every extension that isn't listed in `ext/Setup` as a shared library, and `ext/Setup` lists none, so `make install` puts six into `/opt/ruby/1.0-961225/lib/ruby/i686-linux/`: `etc`, `kconv`, `marshal`, `md5`, `socket` and `tkutil` (`dbm` is skipped because there's no `ndbm.h`). They link only against libc (`socket` asks for `-lnsl`, but Debian links with `--as-needed` and it uses nothing from it), so the guest needs no extra libraries, and each is fetched only when a script `require`s it. `tkutil` loads but is no use without Tk. `marshal` and `md5` build with warnings that they pass `argv` as a `VALUE` rather than a `VALUE *`, which is harmless on 32-bit x86, where both are 32 bits.
+Unlike 0.95, Ruby 1.0's `ext/extmk.rb` builds every extension that isn't listed in `ext/Setup` as a shared library, and `ext/Setup` lists none, so `make install` puts six into `/opt/ruby/1.0-961225/lib/ruby/i686-linux/`: `etc`, `kconv`, `marshal`, `md5`, `socket` and `tkutil` (`dbm` is skipped). `socket` asks for `-lnsl`, but Debian links with `--as-needed` and it uses nothing from it. `tkutil` loads but is no use without Tk. `marshal` and `md5` build with warnings that they pass `argv` as a `VALUE` rather than a `VALUE *`, which is harmless on 32-bit x86, where both are 32 bits.
 
 Every case in 1.0's `sample/test.rb` passes, including `array 2`, so `knownTestFailures` is empty. Its `test.rb` reports results differently from 0.95's (`not ok <case> <n> -- <caller>`, and `end of test(test: <count>)`), and `scripts/test-ruby.mjs` reads both.
 
@@ -101,7 +104,7 @@ The patches in `rubies/patches/1.2.6/`:
 
 Not patched: 1.1b9_19 and later use `<stdarg.h>` themselves, so there's no varargs conversion, and `glob.c` includes `<alloca.h>` when `configure` finds it, so all-ruby's `glob-alloca` stops before 1.2.
 
-`make install` puts six extensions in `lib/ruby/i686-linux/`: `etc`, `fcntl`, `kconv`, `md5`, `socket` and `tkutil` (`marshal` moved into the interpreter in 1.1, and `curses`, `dbm`, `gtk` and `tcltklib` are skipped for want of their headers), and 61 libraries in `lib/ruby/`. Like 1.0's, the extensions link only against libc.
+`make install` puts six extensions in `lib/ruby/i686-linux/`: `etc`, `fcntl`, `kconv`, `md5`, `socket` and `tkutil` (`marshal` moved into the interpreter in 1.1), and 61 libraries in `lib/ruby/`.
 
 1.2's `sample/test.rb` runs `./miniruby`, the interpreter `make` builds before the extensions, where 1.0's ran `./ruby`, so `scripts/test-ruby.mjs` links both names. Every case passes with `-fwrapv` in `CC` (`bignum 8` failed without it; see [Shared build settings](#shared-build-settings)) and `0003`, so `knownTestFailures` is empty. Ctrl-C raises `Interrupt`, as in 1.0, so `checks.interruptStatus` is 1, and 1.0's uninterruptible empty `loop do end` is still there.
 
@@ -116,7 +119,7 @@ The patches in `rubies/patches/1.4.6/`, the same two as 1.2.6's:
 | `0001-io-glibc-read-data-pending` | As for 1.0 (all-ruby's `glibc-stdio`). |
 | `0002-error-glibc-sys-nerr` | As for 1.0. 1.4 skips `extern int sys_nerr;` when `sys_nerr` is a macro, as on Cygwin, so the glibc constant goes before that test. all-ruby's FreeBSD-only equivalent is `error-sysnerr2` (to 1.4.2) and `error-sysnerr3`. |
 
-1.4 versions its library directory: libraries go in `lib/ruby/1.4/` (63 in the top level, 83 files with `cgi/`, `irb/` and `net/`) and extensions in `lib/ruby/1.4/i686-linux/`: `etc`, `fcntl`, `md5`, `nkf` (which replaced `kconv`), `pty`, `sdbm`, `socket` and `tkutil`. `curses`, `dbm`, `gdbm`, `readline` and `tcltklib` are skipped for want of their headers. The extensions link only against libc.
+1.4 versions its library directory: libraries go in `lib/ruby/1.4/` (63 in the top level, 83 files with `cgi/`, `irb/` and `net/`) and extensions in `lib/ruby/1.4/i686-linux/`: `etc`, `fcntl`, `md5`, `nkf` (which replaced `kconv`), `pty`, `sdbm`, `socket` and `tkutil`.
 
 `sample/test.rb` passes in full. `sample/sieve.rb` no longer counts 1 as a prime, so its expected output starts at 2. Ctrl-C and the empty `loop do end` behave as in 1.2.6. `TCPsocket` is now `TCPSocket` (the old name still works), and `checks.http` uses the new one.
 
@@ -130,16 +133,16 @@ The patch in `rubies/patches/1.6.8/`:
 
 Not patched: 1.6 keeps its `Errno` classes in a hash rather than a table sized by `sys_nerr`, so `error.c` no longer refers to it.
 
-Libraries go in `lib/ruby/1.6/` (72 in the top level, 115 files with `cgi/`, `irb/`, `net/`, `shell/` and `uri/`) and extensions in `lib/ruby/1.6/i686-linux/`: `digest` (with `digest/md5`, `digest/rmd160`, `digest/sha1` and `digest/sha2`, replacing `md5`), `etc`, `fcntl`, `nkf`, `pty`, `sdbm`, `socket`, `syslog` and `tkutil`. `curses`, `dbm`, `gdbm`, `readline` and `tcltklib` are skipped, as for 1.4.6, and the extensions link only against libc.
+Libraries go in `lib/ruby/1.6/` (72 in the top level, 115 files with `cgi/`, `irb/`, `net/`, `shell/` and `uri/`) and extensions in `lib/ruby/1.6/i686-linux/`: `digest` (with `digest/md5`, `digest/rmd160`, `digest/sha1` and `digest/sha2`, replacing `md5`), `etc`, `fcntl`, `nkf`, `pty`, `sdbm`, `socket`, `syslog` and `tkutil`.
 
 `sample/test.rb` passes in full, and the samples and Ctrl-C behave as in 1.4.6, except that an empty `loop do end` can now be interrupted too.
 
 ## Ruby 1.8.7-p374
 
-The last release of 1.8 (27 June 2013), and of Matz's original interpreter: 1.9 replaced its evaluator with YARV. It needs no patches. all-ruby's one patch for 1.8.7, `math-define-erange`, stops at p22, and 1.8 builds with `configure && make` like any later Ruby. It builds with GCC 12 using the same `CC` as the others, although all-ruby builds 1.8.6 and 1.8.7 on bullseye.
+The last release of 1.8 (27 June 2013), and of Matz's original interpreter: 1.9 replaced its evaluator with YARV. It needs no patches: all-ruby's one patch for 1.8.7, `math-define-erange`, stops at p22. It builds with GCC 12 using the same `CC` as the others, although all-ruby builds 1.8.6 and 1.8.7 on bullseye.
 
-It's much bigger than the rest: 713 files and 10.1 MiB installed (3.5 MiB compressed), against 2.2 MiB for 1.6.8, because 1.8 brought most of the standard library people remember (`yaml`, `rexml`, `webrick`, `drb`, `soap`, `rdoc`, `test/unit`). Libraries go in `lib/ruby/1.8/` (82 in the top level) and extensions in `lib/ruby/1.8/i686-linux/`: `bigdecimal`, `digest` (with `bubblebabble`, `md5`, `rmd160`, `sha1` and `sha2`), `dl`, `etc`, `fcntl`, `iconv`, `io/wait`, `nkf`, `pty`, `racc/cparse`, `sdbm`, `socket`, `stringio`, `strscan`, `syck` (behind `yaml`), `syslog` and `thread`. They link only against libc, as before. The build image has no development headers for any other library, so `curses`, `dbm`, `gdbm`, `openssl`, `readline`, `tcltklib`/`tk` and `zlib` are skipped, and the guest needs no new libraries. (`openssl` wouldn't build anyway: Ruby only supports OpenSSL 3 from 3.1, and all-ruby leaves it out below 2.4.)
+It's much bigger than the rest: 713 files and 10.1 MiB installed (3.5 MiB compressed), against 2.2 MiB for 1.6.8, because 1.8 brought most of the standard library people remember (`yaml`, `rexml`, `webrick`, `drb`, `soap`, `rdoc`, `test/unit`). Libraries go in `lib/ruby/1.8/` (82 in the top level) and extensions in `lib/ruby/1.8/i686-linux/`: `bigdecimal`, `digest` (with `bubblebabble`, `md5`, `rmd160`, `sha1` and `sha2`), `dl`, `etc`, `fcntl`, `iconv`, `io/wait`, `nkf`, `pty`, `racc/cparse`, `sdbm`, `socket`, `stringio`, `strscan`, `syck` (behind `yaml`), `syslog` and `thread`. `openssl` and `zlib` are among those skipped. (`openssl` wouldn't build anyway: Ruby only supports OpenSSL 3 from 3.1, and all-ruby leaves it out below 2.4.)
 
 `make install` also puts `erb`, `irb`, `rdoc`, `ri` and `testrb` in `bin/`. Only `ruby` is linked onto the PATH, but the others run by their full path, as `/opt/ruby/1.8.7-p374/bin/irb` (without line editing, for want of `readline`).
 
-`sample/test.rb` passes in full. Unlike 1.2 to 1.6, Ctrl-C prints `Interrupt` and then kills the interpreter with SIGINT, so the exit status is the default 130, so there's no `checks.interruptStatus`. An empty `loop do end` stops too. `checks.http` uses `Net::HTTP.get` rather than a raw `TCPSocket`, as a script of the time would.
+`sample/test.rb` passes in full. Unlike 1.2 to 1.6, Ctrl-C prints `Interrupt` and then kills the interpreter with SIGINT, so the exit status is the default 130 and there's no `checks.interruptStatus`. An empty `loop do end` stops too. `checks.http` uses `Net::HTTP.get` rather than a raw `TCPSocket`, as a script of the time would.
