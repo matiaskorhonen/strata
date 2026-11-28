@@ -1,12 +1,13 @@
 # Strata
 
-A static web page that boots a 32-bit x86 Debian guest in the browser with [v86](https://github.com/copy/v86) and shows its serial console in a [ghostty-web](https://github.com/coder/ghostty-web) terminal, logged in as root.
+Run Ruby's earliest releases in the browser, from 0.49 (1994) to 1.8.7 (2013), with nothing to install. Each one is built from its original source for 32-bit x86 and runs in a terminal at a root shell, alongside its bundled sample scripts (see [Historic Rubies](#historic-rubies)).
 
-The guest's root filesystem is served lazily over virtio 9p: the page fetches a JSON index of the filesystem up front, and individual files only when the guest reads them. The site is built with [Astro](https://astro.build/): the pages are prerendered static files, plus a small Cloudflare Worker (Astro's, through [`@astrojs/cloudflare`](https://docs.astro.build/en/guides/integrations-guide/cloudflare/)) that only exists to give the guest an HTTP proxy (see [Networking](docs/networking.md)); everything else works without it.
+To make that work, the page runs a small Debian guest in [v86](https://github.com/copy/v86), an x86 emulator in WebAssembly, and shows its serial console in a [ghostty-web](https://github.com/coder/ghostty-web) terminal:
 
-Instead of booting Linux on every page load, the page restores a snapshot of the emulator saved at the shell prompt (`state.bin.zst`, about 18 MiB), so it reaches a prompt in a few seconds. The snapshot is only valid for the exact image it was saved from: `state.json` records the SHA-256 of the 9p index (`fs.json`), the v86 version, the guest memory size, the size of its disk and the kernel command line, plus the size and SHA-256 of the state file itself. The page downloads and verifies the state before handing it to v86, and if anything doesn't match what it is about to boot, or the state file is missing or damaged, it logs a warning and cold boots instead.
-
-Everything the guest writes to its root filesystem lives in memory and is gone on reload, except under `~/work`, a disk the page keeps in the browser's IndexedDB (see [The persistent disk](docs/persistent-disk.md)).
+- **Fast start:** instead of booting Linux, the page restores a snapshot saved at the shell prompt (`state.bin.zst`, about 18 MiB), so it reaches a prompt in a few seconds. If the snapshot doesn't match the image (checked against `state.json`, see `src/state.ts`), or is missing or damaged, it cold boots instead.
+- **Lazy files:** the guest's root filesystem is served over virtio 9p. The page fetches a JSON index up front, and each file only when the guest reads it, so a Ruby is downloaded the first time it runs.
+- **Your files:** everything the guest writes is gone on reload, except under `~/work`, a disk kept in the browser's IndexedDB (see [The persistent disk](docs/persistent-disk.md)).
+- **Static site:** built with [Astro](https://astro.build/) as prerendered files, plus a small Cloudflare Worker (through [`@astrojs/cloudflare`](https://docs.astro.build/en/guides/integrations-guide/cloudflare/)) that only gives the guest an HTTP proxy (see [Networking](docs/networking.md)); everything else works without it.
 
 ## Prerequisites
 
