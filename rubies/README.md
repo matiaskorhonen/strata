@@ -1,6 +1,6 @@
 # Historic Rubies
 
-How to add a historic Ruby to Strata, the build settings every version shares, and what each version needed to build for 32-bit x86 in `i386/debian:bookworm` and what's odd about it once built. How the Rubies are built into the guest image and tested is in the main README's [Historic Rubies](../README.md#historic-rubies) section.
+How to add a historic Ruby to Strata, the build settings every version shares, what each version adds to the guest, and what each version needed to build for 32-bit x86 in `i386/debian:bookworm` and what's odd about it once built. How the Rubies are built into the guest image and tested is in the main README's [Historic Rubies](../README.md#historic-rubies) section.
 
 ## Adding a version
 
@@ -35,6 +35,22 @@ The build runs in a tmpfs copy of the source tree. Under emulation, as on Apple 
 After `make install`, the binary is stripped (1.2's `instruby.rb` no longer does, which left it at 1.7 MiB) and `libruby.a`, which 1.2 also installs for embedding Ruby in C programs, is removed, since the guest has no compiler.
 
 The build image has no development headers beyond libc's, so extensions that need another library (`curses`, `dbm`, `gdbm`, `readline`, `tcltklib`, and so on) are skipped, and those that build link only against libc. The guest needs no extra libraries for any version, and each extension is fetched only when a script `require`s it.
+
+## Size in the guest
+
+What each version adds to the guest's 9p store, and what its first run after a page load fetches, as `pnpm test:e2e` logs it: just the binary, since the guest has already loaded `libm`, plus `libcrypt` (about 85 KiB) for whichever Ruby runs first (in the tests, 0.49):
+
+| Version | Files | Size | Compressed | First run fetches |
+| --- | --- | --- | --- | --- |
+| 0.49 | 55 | 344 KiB | 112 KiB | 97 KiB (182 KiB with `libcrypt`) |
+| 0.95 | 58 | 434 KiB | 164 KiB | 130 KiB |
+| 1.0-961225 | 79 | 733 KiB | 277 KiB | 156 KiB |
+| 1.2.6 | 136 | 1,290 KiB | 451 KiB | 238 KiB |
+| 1.4.6 | 158 | 1,653 KiB | 570 KiB | 275 KiB |
+| 1.6.8 | 194 | 2,213 KiB | 752 KiB | 312 KiB |
+| 1.8.7-p374 | 713 | 10,390 KiB | 3,561 KiB | 412 KiB |
+
+An extension is fetched the first time a script `require`s it (8 KiB for 1.0's `md5`, 21 KiB for its `socket`), and from 1.2, so is a file from the standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4).
 
 ## Ruby 0.49
 

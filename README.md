@@ -163,7 +163,7 @@ To set it up: create the `production` environment under the repository's **Setti
 
 ## Historic Rubies
 
-Old Ruby releases are built separately from the guest image, for 32-bit x86 in an `i386/debian:bookworm` container (`rubies/Dockerfile`). Each one comes from its release tarball, pinned by SHA-256 in `rubies/versions.json`, plus a patch series in `rubies/patches/<version>/`, applied in order with `patch -p1`. It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in `/usr/local/bin`; the release's `sample/` directory is copied, as shipped, to `/opt/ruby/<version>/sample/`, and the guest links it as `~/samples/<version>/`, read-only, which the welcome points at. So far there are:
+Old Ruby releases are built separately from the guest image, for 32-bit x86 in an `i386/debian:bookworm` container (`rubies/Dockerfile`), from their release tarballs plus a patch series each. `pnpm build:image` copies each one into the guest as `/opt/ruby/<version>/`, with a `ruby-<version>` command on the PATH and its bundled samples at `~/samples/<version>/`, so the guest needs no compilers. So far there are:
 
 | Version | Released | |
 | --- | --- | --- |
@@ -175,20 +175,6 @@ Old Ruby releases are built separately from the guest image, for 32-bit x86 in a
 | 1.6.8 | December 2002 | The last of 1.6, and the last before 1.8. |
 | 1.8.7-p374 | June 2013 | The last of 1.8, the Ruby of early Rails, and the last before 1.9's YARV. |
 
-`pnpm build:image` builds each one and copies `/opt/ruby/<version>/` and the `ruby-<version>` symlink out of its image into `build/rubies/`, which the guest's Dockerfile copies over its root (`COPY --from=rubies . /`), so every `ruby-<version>` is on the guest's PATH without any compilers or build dependencies in the guest. What each adds to the 9p store, and what its first run after a page load fetches, as `pnpm test:e2e` logs it: just the binary, since the guest has already loaded `libm`, plus `libcrypt` (about 85 KiB) for whichever Ruby runs first (in the tests, 0.49):
-
-| Version | Files | Size | Compressed | First run fetches |
-| --- | --- | --- | --- | --- |
-| 0.49 | 55 | 344 KiB | 112 KiB | 97 KiB (182 KiB with `libcrypt`) |
-| 0.95 | 58 | 434 KiB | 164 KiB | 130 KiB |
-| 1.0-961225 | 79 | 733 KiB | 277 KiB | 156 KiB |
-| 1.2.6 | 136 | 1,290 KiB | 451 KiB | 238 KiB |
-| 1.4.6 | 158 | 1,653 KiB | 570 KiB | 275 KiB |
-| 1.6.8 | 194 | 2,213 KiB | 752 KiB | 312 KiB |
-| 1.8.7-p374 | 713 | 10,390 KiB | 3,561 KiB | 412 KiB |
-
-An extension is fetched the first time a script `require`s it (8 KiB for 1.0's `md5`, 21 KiB for its `socket`), and from 1.2, so is a file from the standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4).
-
 ```bash
 pnpm build:ruby
 ```
@@ -199,11 +185,9 @@ builds a `strata/ruby-<version>` image for every version, and
 pnpm test:ruby
 ```
 
-builds each one and smoke tests it in the container: its one-liner with `-e`, the bundled sample scripts listed under `checks.samples`, and the bundled `sample/test.rb` suite. Pass a version (`pnpm test:ruby 0.95`) to build or test just that one.
+builds and smoke tests each one in its container. Pass a version (`pnpm test:ruby 0.95`) to build or test just that one.
 
-### Adding a version
-
-Everything about a version lives in `rubies/`: its entry in `rubies/versions.json`, its patch series in `rubies/patches/<version>/`, and its notes. How to add one, the build settings every version shares, and the notes on each version's patches, extensions and bugs are in [rubies/README.md](rubies/README.md).
+How to add a version, the build settings every version shares, what each one adds to the guest, and notes on each version's patches and bugs are in [rubies/README.md](rubies/README.md).
 
 ## Layout
 
