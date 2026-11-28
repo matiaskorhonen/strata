@@ -122,9 +122,14 @@ Both Dockerfiles run `apt-get update --error-on=any`, so an unreachable or chang
 
 ## Deployment
 
-The site is deployed to [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/) as a Worker named `strata` (`wrangler.jsonc`): the files in `dist/client/`, plus Astro's Worker in `dist/server/`, which only runs for what isn't an asset: `/session` and `/proxy`, and the 404 page. It lives at <https://strata.matias.workers.dev/>, on the Matias Korhonen Cloudflare account. To use a custom domain, add it as a `routes` entry with `"custom_domain": true` in `wrangler.jsonc` and update `SITE_URL` (below).
+The site is a Worker named `strata` on [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/), live at <https://strata.matias.workers.dev/> on the Matias Korhonen Cloudflare account. It's deployed only from CI, by the `deploy` job on every push to `main` whose `check` and `image` jobs pass.
 
-Deploys only happen from CI, never from a laptop: every push to `main` whose `check` and `image` jobs pass runs the `deploy` job, which deploys exactly the `dist/` that the e2e tests ran against with `wrangler deploy --config dist/server/wrangler.json`. That config is the one `astro build` generates from `wrangler.jsonc`, so the vars and the rate limit are fixed at build time (to build for a [Wrangler environment](https://developers.cloudflare.com/workers/wrangler/environments/), set `CLOUDFLARE_ENV` for `astro build`, not `--env` for the deploy). Wrangler uploads only the files Cloudflare doesn't already have (by content hash), so a deploy that doesn't change the image uploads a few small files. The new version goes live all at once, so a visitor never gets an `fs.json` or state that points at `flat/` files that aren't there yet. After deploying, the job checks the cache headers below with `curl -I` and runs `tests/e2e/boot.spec.ts` against the live site (restore from the saved state, the welcome, the clock, `uname -m`).
+- **What's served:** the files in `dist/client/`, plus Astro's Worker in `dist/server/`, which only runs for what isn't an asset: `/session`, `/proxy` and the 404 page.
+- **What's deployed:** exactly the `dist/` the e2e tests ran against, with `wrangler deploy --config dist/server/wrangler.json`. `astro build` generates that config from `wrangler.jsonc`, so the vars and the rate limit are fixed at build time. For a [Wrangler environment](https://developers.cloudflare.com/workers/wrangler/environments/), set `CLOUDFLARE_ENV` for `astro build`, not `--env` for the deploy.
+- **Uploads:** Wrangler skips files Cloudflare already has (by content hash), so a deploy that doesn't change the image uploads only a few small files.
+- **Going live:** the new version goes live all at once, so a visitor never gets an `fs.json` or state that points at `flat/` files that aren't there yet.
+- **Smoke checks:** after deploying, the job checks the cache headers below with `curl -I` and runs `tests/e2e/boot.spec.ts` against the live site (restore from the saved state, the welcome, the clock, `uname -m`).
+- **Custom domain:** add it as a `routes` entry with `"custom_domain": true` in `wrangler.jsonc` and update `SITE_URL` (below).
 
 ### Caching
 
