@@ -52,11 +52,7 @@ pnpm dev
 
 which runs `astro dev` on `http://localhost:4321/`: the pages, and the `/session` and `/proxy` endpoints in workerd with the bindings from `wrangler.jsonc` (networking is off until it has the secrets; see [Networking](docs/networking.md)).
 
-The pages in `src/pages/` (the home page, the VM and the 404 page) share the `<head>` in `src/layouts/Base.astro`. The home page (`index.astro`, styled with [WebTUI](https://webtui.ironclad.sh/) in `src/styles/global.css` to match the terminal's colours and font) describes the project and links to the VM. Its ASCII-art header is rendered with figlet at build time by `src/components/Figlet.astro`, so no figlet ships to the browser; `RubyList.astro` lists the Rubies in `rubies/versions.json`, and `BootPrompt.astro` is the prompt that Enter runs. The VM is at `vm/` (`vm/index.astro`, styled by `src/style.css`, which loads `src/main.ts`); its assets (`bios/`, `images/`) are at the site root.
-
 Open the printed URL and follow the link to `vm/`; the page restores the saved state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about half a minute). In the browser console, `strata.emulator` and `strata.term` are the v86 and ghostty-web instances, `strata.bootMode` is `"state"` or `"cold"`, and `strata.disk` is the persistent disk (`GuestDisk` in `src/disk.ts`).
-
-Above the first prompt, the page prints a short welcome: every Ruby in `rubies/versions.json` with its release date, a one-liner to try with the newest (its `checks.oneLiner`), where each release's sample scripts are (`~/samples/<version>/`, see [Historic Rubies](#historic-rubies)), whether files in `~/work` will be kept, and a note that the clock and time zone come from the browser. The page writes it to the terminal itself, then sends readline `M-1 C-l`, which redraws the prompt on the next line without clearing the screen. It does this once the guest has set its clock and zone (see [The guest's clock](docs/clock.md)): after a restore, as soon as the state is loaded; on a cold boot, once the first prompt arrives.
 
 ## How it works
 
@@ -82,9 +78,7 @@ runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers run
 pnpm test
 ```
 
-runs the Vitest unit tests (`tests/unit/`) and the Worker's integration tests (`tests/integration/`). The unit tests need nothing built: `strata-control.test.ts` runs the guest's control script on the host against stub tools, and `disk.test.ts` runs `GuestDisk` against [`fake-indexeddb`](https://github.com/dumbmatter/fakeIndexedDB).
-
-`tests/integration/worker.test.ts` runs the proxy and session handlers under `wrangler dev`, through a test-only entry (`worker.ts`) and config (`wrangler.test.jsonc`, with a rate limit of 10), against a local fixture server that also stands in for `siteverify` and DNS over HTTPS (`tests/support/`). Two groups use the real ones instead, "against Cloudflare's siteverify" and "against Cloudflare's DNS", so they need the internet. After `pnpm build`, it also runs the built Worker (`dist/server/wrangler.json`) and checks that Astro passes the proxy's responses through untouched; without a build, that part is skipped. (It doesn't use wrangler's `createTestHarness`, whose outbound `fetch()` follows redirects even with `redirect: "manual"`.)
+runs the Vitest unit tests (`tests/unit/`), which need nothing built, and the Worker's integration tests (`tests/integration/`). A few integration tests use Cloudflare's real `siteverify` and DNS over HTTPS, so they need the internet, and the ones for the built Worker are skipped until you've run `pnpm build`.
 
 ```bash
 pnpm exec playwright install chromium
@@ -94,9 +88,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-runs the Playwright end-to-end tests (`tests/e2e/`) against `astro dev`, one spec per area: booting and the terminal (`boot`), the clock (`clock`, also with every 9p file delayed) and time zones (`timezone`), every Ruby's `checks` (`ruby`), the cold-boot fallback for a bad or missing state (`fallback`), the persistent disk across reloads and tabs (`disk`), and networking (`network`). They need the guest image built first.
-
-The `network` project also needs `pnpm build`: it runs the built Worker under `wrangler dev`, with the allowlist off on port 8787 and on at 8788 (`tests/e2e/network/*.env`), and sends `fixture.test` and `other.test` to a fixture server on 8790 (`TEST_UPSTREAM_OVERRIDES`). Those tests stub Turnstile and the fixture server answers for `siteverify`, except one tagged `@real-turnstile`, which uses the real widget against a third Worker on 8789 and needs the internet.
+runs the Playwright end-to-end tests (`tests/e2e/`) against `astro dev`. They need the guest image built first, the `network` project also needs `pnpm build`, and one test tagged `@real-turnstile` needs the internet.
 
 Set `BASE_URL` to run them against a server that's already running instead of starting `astro dev`, such as the Workers runtime locally (see [Deployment](#deployment)) or the live site:
 

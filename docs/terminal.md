@@ -9,3 +9,7 @@ The page sends it once the clock is set (so the service is known to be listening
 ## Typing straight after Enter
 
 Readline turns off the tty's echo while it edits a line, so keystrokes that arrive before the line is accepted reach the next program unseen, and a Ctrl-D among them is passed through as a byte instead of ending input. Echo is back within a few milliseconds of Enter, far quicker than anyone types, so the page doesn't work around it. Playwright is quicker, so the e2e tests wait for readline to accept each line before typing more (`countAcceptedLines` in `tests/e2e/terminal.ts`, which has the measurements).
+
+## The welcome
+
+Above the first prompt, the page prints a short welcome (built in `src/rubies.ts`): the Rubies with their release dates, a one-liner to try with the newest, where the sample scripts are, whether `~/work` will be kept, and where the clock and zone come from. The page writes it to the terminal itself, then sends readline `M-1 C-l`, which redraws the prompt on the next line without clearing the screen. It waits until the guest has set its clock and zone (see [The guest's clock](clock.md)): after a restore, that's as soon as the state is loaded; on a cold boot, once the first prompt arrives.
