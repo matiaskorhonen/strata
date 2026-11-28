@@ -1,0 +1,19 @@
+io.c reads the stdio buffer through the Linux libc 5 fields _gptr and
+_egptr, which glibc names _IO_read_ptr and _IO_read_end. all-ruby renames
+them with a substitution in its Rakefile.
+
+diff --git a/io.c b/io.c
+index b3ed236..b1f731d 100644
+--- a/io.c
++++ b/io.c
+@@ -926,7 +926,9 @@ Fsystem2(obj, str)
+ 
+ struct timeval *time_timeval();
+ 
+-#ifdef __linux__
++#ifdef __GLIBC__
++#   define READ_PENDING(fp) ((fp)->_IO_read_ptr < (fp)->_IO_read_end)
++#elif defined(__linux__)
+ #   define READ_PENDING(fp) ((fp)->_gptr < (fp)->_egptr > 0)
+ #else
+ # ifdef __SLBF

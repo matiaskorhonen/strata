@@ -64,6 +64,9 @@ export function parseVersions(data) {
     if (entry.knownTestFailures !== undefined && !isStrings(entry.knownTestFailures)) {
       at(`${path}.knownTestFailures`, "expected an array of strings");
     }
+    if (entry.testSuite !== undefined && typeof entry.testSuite !== "boolean") {
+      at(`${path}.testSuite`, "expected a boolean");
+    }
 
     const checks = object(entry, "checks", path);
     if (checks) {

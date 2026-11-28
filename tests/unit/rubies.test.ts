@@ -40,6 +40,7 @@ describe("parseVersions", () => {
     ["released", "1995-02-30", '"9.9".released: expected a release date, YYYY-MM-DD'],
     ["sha256", "abc", '"9.9".sha256: expected 64 lowercase hex digits'],
     ["knownTestFailures", "array 2", '"9.9".knownTestFailures: expected an array of strings'],
+    ["testSuite", "no", '"9.9".testSuite: expected a boolean'],
     ["checks", undefined, '"9.9".checks: expected an object'],
     ["checks.oneLiner", undefined, '"9.9".checks.oneLiner: expected an object'],
     ["checks.oneLiner.output", "", '"9.9".checks.oneLiner.output: expected a non-empty string'],

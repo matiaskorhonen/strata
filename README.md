@@ -531,6 +531,7 @@ It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 
 | Version | Released | |
 | --- | --- | --- |
+| 0.49 | July 1994 | The oldest release that survives, from before Ruby was public. |
 | 0.95 | December 1995 | The first public release. |
 | 1.0-961225 | December 1996 | The first 1.0. |
 | 1.2.6 | July 1999 | The last of 1.2, the first stable line after 1.0. |
@@ -547,6 +548,7 @@ links against, about 450 KiB, or just the binary once another Ruby has run):
 
 | Version | Files | Size | Compressed | First run fetches |
 | --- | --- | --- | --- | --- |
+| 0.49 | 55 | 344 KiB | 112 KiB | 550 KiB |
 | 0.95 | 58 | 434 KiB | 164 KiB | 580 KiB |
 | 1.0-961225 | 79 | 733 KiB | 277 KiB | 605 KiB |
 | 1.2.6 | 136 | 1,290 KiB | 451 KiB | 690 KiB |
@@ -590,6 +592,7 @@ Everything about a version is in its `rubies/versions.json` entry, which
    | `released` | The release date, `YYYY-MM-DD`, shown in the page's welcome. |
    | `url`, `sha256` | The release tarball and its SHA-256. |
    | `knownTestFailures` | Optional: `sample/test.rb` cases that fail because of bugs in the release itself. |
+   | `testSuite` | Optional: `false` for a release whose `sample/test.rb` isn't a test suite, so `test:ruby` doesn't run it. 0.49's prints its arguments. |
    | `checks.oneLiner` | `code` run with `-e` and its exact `output`, for `test:ruby` and the e2e tests. |
    | `checks.stdin` | A `script` (an array of lines) typed on stdin in the e2e tests, and the first line of its `output`. |
    | `checks.busyLoop` | Code for `-e` that never finishes, interrupted with Ctrl-C in the e2e tests. |
@@ -597,9 +600,10 @@ Everything about a version is in its `rubies/versions.json` entry, which
    | `checks.http` | Optional: code for `-e` that makes a plain HTTP GET with whatever the version has and prints the response, run as `ruby -e <code> <host> <path>` by the networking e2e test. Leave it out for a version with nothing usable (Ruby 0.95 has no socket extension). |
    | `checks.samples` | Bundled `sample/` scripts for `test:ruby`: `script`, optional `args`, and exact `output`. |
 
-   Syntax varies between releases (0.95 has `while TRUE` but no `loop do`;
-   1.0 has both), so write the checks in that version's dialect, and pick
-   samples it ships.
+   Syntax varies between releases (0.49 calls `true` `%TRUE` and reads
+   arguments from `$ARGV`; 0.95 has `while TRUE` but no `loop do`; 1.0 has
+   both), so write the checks in that version's dialect, and pick samples it
+   ships.
 2. Put its patch series in `patches/ruby-<version>/`, if it needs one.
 3. Run `pnpm test:ruby <version>` until it passes, then `pnpm build:image` and
    `pnpm test:e2e`, which pick it up automatically.
@@ -633,6 +637,43 @@ filesystem is unaffected.)
 After `make install`, the binary is stripped (1.2's `instruby.rb` no longer
 does, which left it at 1.7 MiB) and `libruby.a`, which 1.2 also installs for
 embedding Ruby in C programs, is removed, since the guest has no compiler.
+
+#### Ruby 0.49
+
+The oldest Ruby in all-ruby, from 18 July 1994, 17 months before the first
+public release. It's Ruby before most of what makes it look like Ruby:
+constants are spelt `%name` and `true` is `%TRUE`, the arguments are
+`$ARGV`, the version is `$VERSION`, exceptions are caught with
+`protect ... resque ... end`. There is no `ext/` or `lib/`: sockets are
+built into the interpreter (as `dbm` would be, given `<ndbm.h>`), so the
+install is just `bin/ruby`.
+
+The patches in `patches/ruby-0.49/`:
+
+| Patch | Why |
+| --- | --- |
+| `0001-convert-varargs-to-stdarg` | As for 0.95. |
+| `0002-include-errno-h` | As for 0.95 (all-ruby's `ruby-errno3`). |
+| `0003-error-declare-error` | `yyerror()` calls `Error()` before its definition, which the conversion made variadic, so the implicit declaration no longer matches. It's now declared first, as `int` (all-ruby's `error-error2` declares it `void`, which still conflicts). |
+| `0004-struct-va-end-args` | `struct_new()` calls `va_end(vargs)` on a variable that doesn't exist, which `<varargs.h>` ignored (all-ruby's `struct-va_end2`). |
+| `0005-time-include-time-h` | `time.c` uses `localtime()`, `gmtime()` and `strftime()` without `<time.h>` (all-ruby's `time-time2`). Harmless on i386, and GCC 12 only warns, but GCC 14 rejects it. |
+| `0006-io-glibc-read-pending` | `io.c` reads Linux libc 5's `_gptr` and `_egptr`, which glibc calls `_IO_read_ptr` and `_IO_read_end`. all-ruby renames them in its Rakefile. |
+| `0007-defines-no-dbm` | There's no `<ndbm.h>`, so the `dbm` class is left out (all-ruby's `defines-nodbm`). |
+| `0008-makefile-link-libcrypt` | `crypt()` is in libcrypt, which this `configure` doesn't look for (all-ruby sets `LIBS=-lcrypt` for 0.49 to 0.60). |
+| `0009-eval-undefined-method-id` | Not in all-ruby. `rb_undefined()` converts the method's ID with `NUM2INT()` as if it were a `Fixnum`, which dereferences most IDs as object pointers, so every call to an undefined method crashed with a segfault instead of raising an error. It now uses the ID as it is. |
+
+Unlike the bugs left alone in 0.95 and 1.0, `0009` is patched because it
+takes down the interpreter on the most common mistake there is, a misspelt
+method name, including any method 0.49 doesn't have yet (`File.open`,
+`Integer()`).
+
+`sample/test.rb` only prints its arguments, so `testSuite` is `false`, and
+the samples are the only checks of the interpreter beyond `-e`. One bug
+matters for `checks.http`: `TCPsocket.open` stores a numeric port without
+`htons()`, so `TCPsocket.open(host, 80)` connects to port 20480 and hangs.
+A service name goes through `getservbyname()`, which returns it in network
+order, so the check opens `"http"` (which needs `/etc/services`, from the
+guest's `netbase`). Ctrl-C kills it with SIGINT, as for 0.95.
 
 #### Ruby 0.95
 

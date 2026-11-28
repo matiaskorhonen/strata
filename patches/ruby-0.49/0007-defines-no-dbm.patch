@@ -1,0 +1,16 @@
+The dbm class needs <ndbm.h>, which Debian's i386 libc doesn't have;
+leave it out. From all-ruby's defines-nodbm.diff.
+
+diff --git a/defines.h b/defines.h
+index b654334..cad8665 100644
+--- a/defines.h
++++ b/defines.h
+@@ -26,7 +26,7 @@
+ #endif
+ 
+ /* define USE_DBM to use dbm class. */
+-#define USE_DBM
++/* #define USE_DBM */
+ 
+ #ifdef HAVE_SYSCALL_H
+ /* define SAFE_SIGHANDLE to override syscall for trap. */

@@ -1,0 +1,20 @@
+yyerror() calls Error() before it's defined, which implicitly declares
+it as int Error(), and since the varargs conversion the definition that
+follows is variadic, which an unprototyped declaration can't match.
+Declare its prototype first. Adapted from all-ruby's error-error2.diff,
+which declares it void and so still conflicts with the definition's
+implicit int.
+
+diff --git a/error.c b/error.c
+index 524ae5c..d1ed820 100644
+--- a/error.c
++++ b/error.c
+@@ -59,6 +59,8 @@ err_print(fmt, args)
+     }
+ }
+ 
++int Error(char *fmt, ...);
++
+ yyerror(msg)
+     char *msg;
+ {

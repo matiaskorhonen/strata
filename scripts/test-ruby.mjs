@@ -3,7 +3,8 @@
 // container: its one-liner, the bundled sample scripts listed under
 // checks.samples, and the bundled sample/test.rb suite, which may only fail
 // the cases listed under knownTestFailures (bugs in the release itself). All
-// of these come from rubies/versions.json.
+// of these come from rubies/versions.json. The suite is skipped for a
+// version with testSuite: false.
 //
 // With no argument, tests every version in rubies/versions.json.
 import { spawnSync } from "node:child_process";
@@ -68,19 +69,22 @@ function testRuby(entry) {
   const suite = `cd "$(mktemp -d)" && ln -s ${bin} ruby && ln -s ${bin} miniruby && ./ruby ${samples}/test.rb`;
   // Releases word the results differently: 0.95 prints "not ok <case>" and
   // "end of test"; 1.0 adds " -- <caller>" and "(test: <count>)" to those.
-  check("sample/test.rb", ["sh", "-c", suite], (out) => {
-    const failures = [...out.matchAll(/^not ok (.+?)(?: -- .*)?$/gm)].map((m) => m[1]);
-    const unexpected = failures.filter((f) => !knownTestFailures.includes(f));
-    const fixed = knownTestFailures.filter((f) => !failures.includes(f));
-    if (unexpected.length) return `unexpected failures: ${unexpected.join(", ")}`;
-    if (fixed.length) return `expected failures passed (update knownTestFailures): ${fixed.join(", ")}`;
-    // test.rb only prints this when nothing failed, so it's absent with known failures.
-    if (!knownTestFailures.length && !/^end of test\b/m.test(out)) return "no 'end of test' line";
-    // An uncaught exception stops the suite with "<path>/test.rb:<line>: <message>".
-    const error = out.match(/^\S*test\.rb:\d+:.*$/m);
-    if (error) return `suite aborted: ${error[0]}`;
-    return null;
-  });
+  // 0.49 ships a sample/test.rb, but it only prints its arguments.
+  if (entry.testSuite !== false) {
+    check("sample/test.rb", ["sh", "-c", suite], (out) => {
+      const failures = [...out.matchAll(/^not ok (.+?)(?: -- .*)?$/gm)].map((m) => m[1]);
+      const unexpected = failures.filter((f) => !knownTestFailures.includes(f));
+      const fixed = knownTestFailures.filter((f) => !failures.includes(f));
+      if (unexpected.length) return `unexpected failures: ${unexpected.join(", ")}`;
+      if (fixed.length) return `expected failures passed (update knownTestFailures): ${fixed.join(", ")}`;
+      // test.rb only prints this when nothing failed, so it's absent with known failures.
+      if (!knownTestFailures.length && !/^end of test\b/m.test(out)) return "no 'end of test' line";
+      // An uncaught exception stops the suite with "<path>/test.rb:<line>: <message>".
+      const error = out.match(/^\S*test\.rb:\d+:.*$/m);
+      if (error) return `suite aborted: ${error[0]}`;
+      return null;
+    });
+  }
 
   console.log(failed ? `Ruby ${version}: ${failed} check(s) failed\n` : `Ruby ${version}: all checks passed\n`);
   return failed;
