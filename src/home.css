@@ -1,7 +1,5 @@
 @layer base, utils, components;
 
-@import "@fontsource/monaspace-neon/400.css";
-@import "@fontsource/monaspace-neon/700.css";
 @import "@webtui/css/base.css";
 @import "@webtui/css/utils/box.css";
 @import "@webtui/css/components/typography.css";
@@ -52,16 +50,6 @@ main {
   container-type: inline-size;
 }
 
-.ascii {
-  /* Fit the widest line (--ascii-cols, set at build time) to the column, but
-     never larger than the terminal's own text. 0.6em is Monaspace's advance. */
-  font-size: min(var(--font-size), calc(100cqi / (var(--ascii-cols, 70) * 0.6)));
-  line-height: 1;
-  white-space: pre;
-  overflow: hidden;
-  color: var(--red);
-}
-
 .tagline {
   margin-top: 1lh;
   color: var(--foreground0);
@@ -81,68 +69,8 @@ section h2 {
   color: var(--foreground0);
 }
 
-ul code {
-  background: none;
-  padding: 0;
-  color: var(--foreground0);
-  font-weight: var(--font-weight-bold);
-}
-
-.dim {
-  color: var(--foreground2);
-  white-space: nowrap;
-}
-
 a {
   color: var(--bright-blue);
-}
-
-.red {
-  color: var(--red);
-  font-weight: var(--font-weight-bold);
-}
-.blue {
-  color: var(--blue);
-  font-weight: var(--font-weight-bold);
-}
-
-.prompt {
-  color: var(--foreground0);
-}
-.prompt a.boot {
-  color: var(--foreground0);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-.prompt a.boot:hover,
-.prompt a.boot:focus-visible {
-  background: var(--foreground0);
-  color: var(--background0);
-  text-decoration: none;
-}
-
-.cursor {
-  display: inline-block;
-  width: 1ch;
-  height: 1lh;
-  vertical-align: top;
-  margin-left: 1ch;
-  background: var(--foreground0);
-  animation: blink 1s steps(1) infinite;
-}
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cursor {
-    animation: none;
-  }
-}
-
-.output {
-  color: var(--foreground2);
 }
 
 /* Fade between this page and the VM's, which share a background, so going

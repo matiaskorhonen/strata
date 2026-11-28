@@ -1,7 +1,3 @@
-import "@fontsource/monaspace-neon/400.css";
-import "@fontsource/monaspace-neon/400-italic.css";
-import "@fontsource/monaspace-neon/700.css";
-import "@fontsource/monaspace-neon/700-italic.css";
 import { FitAddon, init, Terminal } from "ghostty-web";
 import { V86 } from "v86";
 import v86WasmUrl from "v86/build/v86.wasm?url";
@@ -23,15 +19,10 @@ import {
 import { type FetchLike, type NetworkSession, networkSiteKey, type SessionState, startSession, watchForExpiry } from "./network";
 import { welcomeText } from "./rubies";
 import { SerialBatcher } from "./serial-batcher";
-import "./style.css";
 
-// The site root, where bios/ and images/ live. This page is served from vm/,
-// and Vite's relative base ("./") would resolve against the page, so take it
-// from this module instead: it's src/main.ts in dev and assets/<chunk>.js in a
-// build, one level below the root either way. (Assigned first so Vite doesn't
-// mistake the call for a static asset reference.)
-const moduleUrl = import.meta.url;
-const base = new URL("../", moduleUrl).href;
+// The site root, where bios/ and images/ live (Astro's base, "/"). The page's
+// stylesheets and fonts are imported by src/pages/vm/index.astro.
+const base = new URL(import.meta.env.BASE_URL, location.href).href;
 const guest = debian;
 
 const FONT_FAMILY = '"Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';

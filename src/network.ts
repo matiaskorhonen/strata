@@ -14,8 +14,8 @@ interface Turnstile {
 
 /**
  * The Turnstile site key from GET /session, or undefined when there's no
- * Worker (Vite's dev server, a plain static server) or networking isn't
- * configured on it. Then the guest's NIC has no backend and stays down.
+ * Worker (a plain static server) or networking isn't configured on it (a 503,
+ * as from `astro dev` without .dev.vars). Then the guest's NIC has no backend and stays down.
  */
 export async function networkSiteKey(root: string): Promise<string | undefined> {
   try {

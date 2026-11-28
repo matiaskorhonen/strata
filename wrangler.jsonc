@@ -1,19 +1,26 @@
-// Cloudflare Workers config: the Vite build in dist/ as static assets, plus a
-// small Worker (worker/index.ts) that runs only for /session and /proxy, the
-// guest's HTTP proxy. Cache headers are in public/_headers, which Vite copies
-// into dist/. See "Deployment" and "Networking" in the README.
+// Cloudflare Workers config: the Astro build's prerendered pages and public/
+// as static assets, and its Worker (from @astrojs/cloudflare), which serves
+// the /session and /proxy endpoints in src/pages/ and the 404 page. `astro
+// build` writes the deployable config to dist/server/wrangler.json, with these
+// settings and the assets in dist/client/. Cache headers are in
+// public/_headers. See "Deployment" and "Networking" in the README.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "strata",
-  "main": "worker/index.ts",
+  "main": "@astrojs/cloudflare/entrypoints/server",
   "compatibility_date": "2026-11-23",
+  // No global_fetch_strictly_public: src/server/hosts.ts already refuses
+  // private and local targets, and the flag would also stop
+  // TEST_UPSTREAM_OVERRIDES from reaching the tests' local fixture server.
   // The account comes from CLOUDFLARE_ACCOUNT_ID, so it isn't pinned here.
   "assets": {
+    // The adapter points the generated config at dist/client/.
     "directory": "./dist",
-    // There are no client-side routes: an unknown path is a plain 404.
-    "not_found_handling": "none",
-    // Everything else is served straight from the assets, without the Worker.
-    "run_worker_first": ["/proxy", "/session"]
+    "binding": "ASSETS",
+    // Anything that isn't an asset goes to the Worker, which answers
+    // /session and /proxy, and the 404 page for everything else. Assets are
+    // served without running it.
+    "not_found_handling": "none"
   },
   "vars": {
     // The public site key of the "strata" Turnstile widget (managed mode,

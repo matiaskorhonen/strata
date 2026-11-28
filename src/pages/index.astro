@@ -1,0 +1,34 @@
+---
+import BootPrompt from "../components/BootPrompt.astro";
+import Figlet from "../components/Figlet.astro";
+import RubyList from "../components/RubyList.astro";
+import Base from "../layouts/Base.astro";
+import "../home.css";
+---
+
+<Base title="Strata" description="Historic Rubies on a 32-bit x86 Debian guest, running in your browser.">
+  <main>
+    <header>
+      <Figlet text="Strata" />
+      <p class="tagline">Historic Rubies, built for 32-bit x86 and running in your browser.</p>
+    </header>
+
+    <section box-="round" shear-="top" aria-labelledby="about">
+      <h2 id="about">about</h2>
+      <p>
+        Strata boots a Debian guest in <a href="https://github.com/copy/v86">v86</a>, an x86 emulator
+        compiled to WebAssembly, and puts its serial console in a
+        <a href="https://github.com/coder/ghostty-web">ghostty-web</a> terminal. You're logged in as
+        <strong>root</strong>. There is no server: the page restores a snapshot saved at the shell
+        prompt and fetches the guest's files only as it reads them.
+      </p>
+    </section>
+
+    <section box-="round" shear-="top" aria-labelledby="rubies">
+      <h2 id="rubies">rubies</h2>
+      <RubyList />
+    </section>
+
+    <BootPrompt href="./vm/" />
+  </main>
+</Base>

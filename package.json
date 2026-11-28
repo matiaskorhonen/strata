@@ -7,23 +7,24 @@
     "node": "24.21.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "wrangler types && astro dev",
+    "build": "pnpm typecheck && astro build",
     "build:image": "node scripts/build-image.mjs debian",
     "build:state": "node scripts/build-state.mjs debian",
     "build:ruby": "node scripts/build-ruby.mjs",
     "build:all": "pnpm install --frozen-lockfile && pnpm fetch:v86 && pnpm build:image && pnpm build",
     "fetch:v86": "node scripts/fetch-v86-assets.mjs",
-    "preview": "vite preview",
-    "preview:worker": "wrangler dev",
+    "preview": "wrangler types && astro preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:ruby": "node scripts/test-ruby.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "14.4.9",
     "@fontsource/monaspace-neon": "5.3.0",
     "@webtui/css": "0.1.10",
+    "astro": "7.4.13",
     "ghostty-web": "0.4.0",
     "v86": "0.5.476"
   },
@@ -32,7 +33,6 @@
     "@types/node": "^24.19.2",
     "figlet": "1.13.0",
     "typescript": "7.0.2",
-    "vite": "8.3.8",
     "vitest": "5.1.2",
     "wrangler": "4.168.0"
   }

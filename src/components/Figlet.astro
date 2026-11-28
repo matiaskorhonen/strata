@@ -1,0 +1,35 @@
+---
+// `text` as figlet ASCII art, rendered at build time, so the page ships the
+// art as plain text with no figlet in the bundle.
+import figlet, { type FontName } from "figlet";
+
+interface Props {
+  text: string;
+  /** A figlet font. */
+  font?: FontName;
+}
+
+const { text, font = "ANSI Shadow" } = Astro.props;
+// Fonts reserve a descender row, so the art usually ends with a blank line
+// that would read as padding under it.
+const lines = figlet.textSync(text, { font }).split("\n");
+while (lines.length && !lines[0].trim()) lines.shift();
+while (lines.length && !lines.at(-1)!.trim()) lines.pop();
+// The widest line, so the stylesheet can scale the art to fit.
+const cols = Math.max(0, ...lines.map((l) => l.length));
+const label = text.replace(/\s+/g, " ").trim();
+---
+
+<pre class="ascii" role="img" aria-label={label} style={`--ascii-cols: ${cols}`}>{lines.join("\n")}</pre>
+
+<style>
+  .ascii {
+    /* Fit the widest line (--ascii-cols) to the column, but never larger
+       than the terminal's own text. 0.6em is Monaspace's advance. */
+    font-size: min(var(--font-size), calc(100cqi / (var(--ascii-cols, 70) * 0.6)));
+    line-height: 1;
+    white-space: pre;
+    overflow: hidden;
+    color: var(--red);
+  }
+</style>

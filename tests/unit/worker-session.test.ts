@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readCookie, SESSION_TTL_SECONDS, sessionCookie, signSession, verifySession } from "../../worker/session";
+import { readCookie, SESSION_TTL_SECONDS, sessionCookie, signSession, verifySession } from "../../src/server/session";
 
 const SECRET = "test secret";
 const NOW = Date.UTC(2026, 10, 27, 12);

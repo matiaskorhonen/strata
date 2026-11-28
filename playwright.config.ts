@@ -2,12 +2,16 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = 5173;
 // Set BASE_URL to run the tests against a server that's already up (the live
-// site, or `pnpm preview:worker`) instead of starting Vite.
+// site, or `pnpm preview`) instead of starting `astro dev`.
 const baseURL = process.env.BASE_URL;
 
-/** `wrangler dev` serving dist/ (run `pnpm build` first) with the settings in tests/e2e/network/<env>.env. */
+/**
+ * The Worker and assets from `pnpm build` (run it first) under `wrangler dev`,
+ * with the settings in tests/e2e/network/<env>.env. (`astro preview` runs the
+ * same build but takes its settings only from .dev.vars.)
+ */
 const wranglerDev = (env: string, workerPort: number) => ({
-  command: `pnpm exec wrangler dev --port ${workerPort} --ip 127.0.0.1 --env-file tests/e2e/network/${env}.env --persist-to .wrangler/e2e-${env} --show-interactive-dev-session=false`,
+  command: `pnpm exec wrangler dev --config dist/server/wrangler.json --port ${workerPort} --ip 127.0.0.1 --env-file tests/e2e/network/${env}.env --persist-to .wrangler/e2e-${env} --show-interactive-dev-session=false`,
   url: `http://localhost:${workerPort}/vm/`,
   reuseExistingServer: !process.env.CI,
   timeout: 60_000,
@@ -28,10 +32,10 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "network.spec.ts" },
-    // Guest networking needs the Worker, so these run under `wrangler dev`
-    // (allowlist off on 8787, on at 8788) with Turnstile's test keys, and a
-    // fixture server standing in for the outside world. They skip themselves
-    // when BASE_URL is set.
+    // These run against the real build under `wrangler dev` (allowlist off on
+    // 8787, on at 8788) with Turnstile's test keys, and a fixture server
+    // standing in for the outside world. They skip themselves when BASE_URL
+    // is set.
     {
       name: "network",
       use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:8787/" },
@@ -41,8 +45,12 @@ export default defineConfig({
   webServer: baseURL
     ? undefined
     : [
+        // Networking is off here (no secrets) unless there's a .dev.vars.
+        // --ignore-lock keeps the server in the foreground for Playwright to
+        // stop: under a coding agent, Astro would otherwise move it into the
+        // background and exit, which reads as the server failing to start.
         {
-          command: `pnpm exec vite --port ${port} --strictPort`,
+          command: `pnpm exec astro dev --port ${port} --ignore-lock`,
           url: `http://localhost:${port}/`,
           reuseExistingServer: !process.env.CI,
         },

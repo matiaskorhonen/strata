@@ -130,10 +130,15 @@ jobs:
             public/images/debian/flat
           key: ${{ steps.key-9p.outputs.key }}
       - run: pnpm build
+      # The integration tests' "the Astro build" suite, which pnpm test in the
+      # check job skips without a build: the real Worker's endpoints.
+      - run: pnpm exec vitest run tests/integration
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
-      # The tested dist/ is what the deploy job publishes. Only for pushes to
-      # main; its files are mostly zstd already, so don't compress them again.
+      # The tested dist/ (the assets in dist/client/, the Worker and its
+      # generated wrangler.json in dist/server/) is what the deploy job
+      # publishes. Only for pushes to main; its files are mostly zstd already,
+      # so don't compress them again.
       - name: Upload dist for deployment
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -158,12 +163,13 @@ jobs:
         if: always()
         run: |
           df -h /
-          du -sh build public/images dist 2>/dev/null || true
+          du -sh build public/images dist/client dist/server 2>/dev/null || true
           docker system df
 
   deploy:
-    # Publishes dist/ from the image job to Cloudflare Workers static assets
-    # (see wrangler.jsonc and the README's "Deployment" section) once both
+    # Publishes the Worker and assets in dist/ from the image job to
+    # Cloudflare Workers (see wrangler.jsonc and the README's "Deployment"
+    # section) once both
     # jobs have passed on main. Runs are queued per ref (the concurrency group
     # above doesn't cancel pushes to main), so deploys don't overlap.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -185,10 +191,12 @@ jobs:
         with:
           name: dist
           path: dist/
-      # Uploads only the assets Cloudflare doesn't already have (by hash), then
-      # switches to the new set atomically.
+      # dist/server/wrangler.json is the config `astro build` generated from
+      # wrangler.jsonc (vars, rate limit, assets in dist/client/). Uploads only
+      # the assets Cloudflare doesn't already have (by hash), then switches to
+      # the new set atomically.
       - name: Deploy to Cloudflare Workers
-        run: pnpm exec wrangler deploy
+        run: pnpm exec wrangler deploy --config dist/server/wrangler.json
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -202,7 +210,7 @@ jobs:
             echo "::error::Set the SITE_URL repository variable to the site's URL"
             exit 1
           fi
-          flat=$(cd dist && ls images/debian/flat | head -n 1)
+          flat=$(cd dist/client && ls images/debian/flat | head -n 1)
           check() {
             url="${SITE_URL%/}/$1"
             headers=$(curl -fsSI "$url")
@@ -215,7 +223,7 @@ jobs:
           check "images/debian/flat/$flat" "immutable"
           curl -fsSI "${SITE_URL%/}/images/debian/state.bin.zst" | grep -qi '^etag:' ||
             { echo "::error::state.bin.zst has no ETag; repeat visits would download it again"; exit 1; }
-          # The Worker answers /session: 200 with the Turnstile site key, or
+          # The Astro endpoint answers /session: 200 with the Turnstile site key, or
           # 503 until networking's keys and secrets are set (see the README).
           status=$(curl -s -o /dev/null -w '%{http_code}' "${SITE_URL%/}/session")
           echo "/session: $status"
