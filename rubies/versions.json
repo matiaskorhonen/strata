@@ -156,5 +156,30 @@
         { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
       ]
     }
+  },
+  "1.8.7-p374": {
+    "released": "2013-06-27",
+    "url": "https://cache.ruby-lang.org/pub/ruby/1.8/ruby-1.8.7-p374.tar.gz",
+    "sha256": "876eeeaaeeab10cbf4767833547d66d86d6717ef48fd3d89e27db8926a65276c",
+    "checks": {
+      "oneLiner": { "code": "puts \"Hello from Ruby #{RUBY_VERSION}\"", "output": "Hello from Ruby 1.8.7\n" },
+      "stdin": {
+        "script": [
+          "def fact(n)",
+          "  n.zero? ? 1 : n * fact(n - 1)",
+          "end",
+          "puts fact(30)"
+        ],
+        "output": "265252859812191058636308480000000"
+      },
+      "busyLoop": "loop do x = 1 end",
+      "localOffset": "puts Time.now.strftime(\"%z\")",
+      "http": "require \"net/http\"; print Net::HTTP.get(ARGV[0], ARGV[1])",
+      "samples": [
+        { "script": "fib.rb", "output": "6765\n" },
+        { "script": "sieve.rb", "args": ["30"], "output": "2, 3, 5, 7, 11, 13, 17, 19, 23, 29\n" },
+        { "script": "fact.rb", "args": ["30"], "output": "265252859812191058636308480000000\n" }
+      ]
+    }
   }
 }

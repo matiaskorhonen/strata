@@ -257,3 +257,37 @@ link only against libc.
 
 `sample/test.rb` passes in full, and the samples and Ctrl-C behave as in
 1.4.6, except that an empty `loop do end` can now be interrupted too.
+
+## Ruby 1.8.7-p374
+
+The last release of 1.8 (27 June 2013), and of Matz's original interpreter:
+1.9 replaced its evaluator with YARV. It needs no patches. all-ruby's one
+patch for 1.8.7, `math-define-erange`, stops at p22, and 1.8 builds with
+`configure && make` like any later Ruby. It builds with GCC 12 using the
+same `CC` as the others, although all-ruby builds 1.8.6 and 1.8.7 on
+bullseye.
+
+It's much bigger than the rest: 713 files and 10.1 MiB installed (3.5 MiB
+compressed), against 2.2 MiB for 1.6.8, because 1.8 brought most of the standard library
+people remember (`yaml`, `rexml`, `webrick`, `drb`, `soap`, `rdoc`,
+`test/unit`). Libraries go in `lib/ruby/1.8/` (82 in the top level) and
+extensions in `lib/ruby/1.8/i686-linux/`: `bigdecimal`, `digest` (with
+`bubblebabble`, `md5`, `rmd160`, `sha1` and `sha2`), `dl`, `etc`, `fcntl`,
+`iconv`, `io/wait`, `nkf`, `pty`, `racc/cparse`, `sdbm`, `socket`,
+`stringio`, `strscan`, `syck` (behind `yaml`), `syslog` and `thread`. They
+link only against libc, as before. The build image has no development
+headers for any other library, so `curses`, `dbm`, `gdbm`, `openssl`,
+`readline`, `tcltklib`/`tk` and `zlib` are skipped, and the guest needs no
+new libraries. (`openssl` wouldn't build anyway: Ruby only supports
+OpenSSL 3 from 3.1, and all-ruby leaves it out below 2.4.)
+
+`make install` also puts `erb`, `irb`, `rdoc`, `ri` and `testrb` in
+`bin/`. Only `ruby` is linked onto the PATH, but the others run by their
+full path, as `/opt/ruby/1.8.7-p374/bin/irb` (without line editing, for
+want of `readline`).
+
+`sample/test.rb` passes in full. Unlike 1.2 to 1.6, Ctrl-C prints
+`Interrupt` and then kills the interpreter with SIGINT, so the exit status
+is the default 130, so there's no `checks.interruptStatus`. An empty
+`loop do end` stops too. `checks.http` uses `Net::HTTP.get` rather than a
+raw `TCPSocket`, as a script of the time would.
