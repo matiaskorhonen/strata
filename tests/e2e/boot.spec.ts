@@ -4,6 +4,7 @@ import {
   expectGuestClock,
   expectUname,
   expectWelcome,
+  firstLineOf,
   kernelMessages,
   outputAfter,
   PROMPT,
@@ -87,4 +88,24 @@ test("non-ASCII input round-trips as UTF-8", async () => {
   }, "ä€🙂");
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await outputAfter(page, `${PROMPT}echo ä€🙂`))[0]).toBe("ä€🙂");
+});
+
+test("the soft-lockup detector is off", async () => {
+  expect(await firstLineOf(page, "cat /proc/sys/kernel/soft_watchdog")).toBe("0");
+});
+
+// What a background tab does to the guest: v86 stops running but the guest's
+// clock moves on. With the detector on, the kernel would print "BUG: soft
+// lockup" over the shell once it ran again (the threshold is 20 s).
+test("stopping the emulator for longer than the lockup threshold prints nothing", async () => {
+  test.setTimeout(90_000);
+  const before = await screenLines(page);
+  await page.evaluate(() => (window as any).strata.emulator.stop());
+  await page.waitForTimeout(30_000);
+  await page.evaluate(() => (window as any).strata.emulator.run());
+  // The report comes within a few seconds of running again, on the end of the
+  // prompt's line, so compare the whole screen, not just the line count.
+  await page.waitForTimeout(10_000);
+  expect(await screenLines(page)).toEqual(before);
+  expect(await firstLineOf(page, "echo still here")).toBe("still here");
 });

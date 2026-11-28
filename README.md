@@ -736,6 +736,7 @@ notes on each version's patches, extensions and bugs are in
 images/<name>/Dockerfile   Guest images (one directory per image)
 images/debian/control/     Guest service the page drives over the second serial port: clock, zone, network, terminal size
 images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
+images/debian/sysctl/      Guest sysctls: the soft-lockup detector is off (false alarms after a tab has been in the background)
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
 rubies/README.md           Adding a Ruby, shared build settings, and notes on each version
