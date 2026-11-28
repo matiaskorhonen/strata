@@ -26,7 +26,8 @@
     "@webtui/css": "0.1.10",
     "astro": "7.4.13",
     "ghostty-web": "0.4.0",
-    "v86": "0.5.476"
+    "v86": "0.5.476",
+    "valibot": "1.5.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

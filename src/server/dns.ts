@@ -1,6 +1,7 @@
 // Resolves a target's hostname before the proxy fetches it, and refuses it if
 // any address is private, loopback, link-local or otherwise not on the public
 // Internet. See "Allowlist" in the README.
+import * as v from "valibot";
 
 /** Cloudflare's DNS over HTTPS, JSON API. */
 export const DOH_URL = "https://cloudflare-dns.com/dns-query";
@@ -20,11 +21,19 @@ export const MAX_ANSWER_RECORDS = 64;
 /** The largest DNS over HTTPS answer read. */
 export const MAX_DOH_RESPONSE_BYTES = 64 * 1024;
 
-interface DohAnswer {
-  Status?: number;
-  TC?: boolean;
-  Answer?: { name?: unknown; type?: unknown; data?: unknown }[];
-}
+/** A record addressesFromAnswer can use. Others in an answer are skipped, not fatal. */
+const DohRecord = v.object({ name: v.string(), type: v.number(), data: v.string() });
+
+/**
+ * A DNS over HTTPS JSON answer. `Answer`'s records are checked one at a time
+ * by addressesFromAnswer, so one it can't read doesn't spoil the rest.
+ */
+const DohAnswer = v.object({
+  Status: v.number(),
+  TC: v.optional(v.boolean()),
+  Answer: v.optional(v.array(v.unknown())),
+});
+export type DohAnswer = v.InferOutput<typeof DohAnswer>;
 
 const dnsName = (name: string) => name.toLowerCase().replace(/\.+$/, "");
 
@@ -57,14 +66,13 @@ async function readCapped(res: Response, limit: number): Promise<string> {
  * ignored). Throws on a CNAME loop, a chain over MAX_CNAME_CHAIN, a name
  * with more than one CNAME, or too many records.
  */
-export function addressesFromAnswer(qname: string, type: number, answer: DohAnswer): string[] {
+export function addressesFromAnswer(qname: string, type: number, answer: Pick<DohAnswer, "Answer">): string[] {
   const records = answer.Answer ?? [];
-  if (!Array.isArray(records)) throw new Error("malformed DNS answer");
   if (records.length > MAX_ANSWER_RECORDS) throw new Error(`DNS answer has more than ${MAX_ANSWER_RECORDS} records`);
   const cnames = new Map<string, string>();
   const addresses = new Map<string, string[]>();
   for (const r of records) {
-    if (typeof r?.name !== "string" || typeof r.data !== "string") continue;
+    if (!v.is(DohRecord, r)) continue;
     const name = dnsName(r.name);
     if (r.type === CNAME) {
       const target = dnsName(r.data);
@@ -108,14 +116,16 @@ export function dohResolver(dohUrl: string, fetch: (url: string, init: RequestIn
           await res.body?.cancel();
           throw new Error(`DNS server answered ${res.status}`);
         }
-        let answer: DohAnswer;
+        let data: unknown;
         try {
-          answer = JSON.parse(await readCapped(res, MAX_DOH_RESPONSE_BYTES));
+          data = JSON.parse(await readCapped(res, MAX_DOH_RESPONSE_BYTES));
         } catch (e) {
           if (signal.aborted) throw e;
           throw e instanceof SyntaxError ? new Error("malformed DNS answer") : e;
         }
-        if (typeof answer !== "object" || answer === null) throw new Error("malformed DNS answer");
+        const parsed = v.safeParse(DohAnswer, data);
+        if (!parsed.success) throw new Error("malformed DNS answer");
+        const answer = parsed.output;
         // 3 is NXDOMAIN: no such name, so no addresses.
         if (answer.Status === 3) return [];
         if (answer.Status !== 0) throw new Error(`DNS lookup failed with status ${answer.Status}`);

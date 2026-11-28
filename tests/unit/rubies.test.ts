@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadVersions, parseVersions, selectVersions, shellQuote } from "../../scripts/rubies.mjs";
+import { loadVersions, parseVersions, selectVersions, shellQuote } from "../../scripts/rubies.ts";
 
 const entry = {
   released: "2001-02-03",

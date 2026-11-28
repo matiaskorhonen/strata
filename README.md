@@ -750,7 +750,7 @@ src/components/            Figlet art, the list of Rubies and the boot prompt on
 src/styles/global.css      The home page's WebTUI layers and imports, colours and layout
 src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
-src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.mjs
+src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.ts
 src/state.ts               Saved-state manifest check
 src/boot.ts                Chooses between restoring the saved state and a cold boot
 src/serial-batcher.ts      Batches serial output into one terminal write per frame
@@ -769,6 +769,7 @@ v86.lock.json              Pinned v86 commit and checksums of fetched files
 | VGA BIOS image (`bios/vgabios.bin`) | v86 commit `9457e7a…`, SHA-256 `a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880` |
 | ghostty-web | `0.4.0` |
 | Wrangler (Cloudflare Workers CLI) | `4.168.0` |
+| Valibot (JSON shape checks in the Worker, the page and the scripts) | `1.5.0` |
 | Terminal font (`@fontsource/monaspace-neon`) | `5.3.0` (Monaspace Neon) |
 | Guest base image | `i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489641c4d360ba67a60aa0f3f` |
 | Guest kernel | `linux-image-686` from bookworm at build time (6.1.0-56-686 when last built) |

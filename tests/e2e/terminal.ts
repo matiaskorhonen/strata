@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { loadVersions, rubyCommand } from "../../scripts/rubies.mjs";
+import { loadVersions, rubyCommand } from "../../scripts/rubies.ts";
 
 export const PROMPT = "root@strata:~# ";
 

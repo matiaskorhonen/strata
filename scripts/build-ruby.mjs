@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dockerBuild } from "./docker-cache.mjs";
-import { loadVersions, root, rubyCommand, selectVersions } from "./rubies.mjs";
+import { loadVersions, root, rubyCommand, selectVersions } from "./rubies.ts";
 
 export function imageTag(version) {
   return `strata/ruby-${version}`;

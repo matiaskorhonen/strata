@@ -5,9 +5,19 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as v from "valibot";
+
+const hex = (digits) => v.pipe(v.string(), v.regex(new RegExp(`^[0-9a-f]{${digits}}$`)));
+const Lock = v.object({
+  commit: hex(40),
+  /** Path in the v86 repository to where it goes here, and its expected SHA-256. */
+  files: v.record(v.string(), v.object({ dest: v.pipe(v.string(), v.nonEmpty()), sha256: hex(64) })),
+});
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const lock = JSON.parse(await readFile(join(root, "v86.lock.json"), "utf8"));
+const parsed = v.safeParse(Lock, JSON.parse(await readFile(join(root, "v86.lock.json"), "utf8")));
+if (!parsed.success) throw new Error(`Invalid v86.lock.json:\n${v.summarize(parsed.issues)}`);
+const lock = parsed.output;
 const raw = `https://raw.githubusercontent.com/copy/v86/${lock.commit}`;
 
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");

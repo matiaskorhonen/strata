@@ -2,6 +2,7 @@
 // src/pages/session.ts and src/pages/proxy.ts are thin Astro endpoints around
 // them, and tests/integration/worker.ts runs them without Astro. See
 // "Networking" in the README.
+import * as v from "valibot";
 import { DOH_URL, dohResolver } from "./dns";
 import { parseAllowedHosts } from "./hosts";
 import { MAX_BODY_BYTES, proxyFetch, textResponse } from "./proxy";
@@ -48,6 +49,22 @@ const WEIGHT_READ = 1;
 const WEIGHT_WRITE = 5;
 const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
+/** POST /session's body: the token Turnstile gave the page. */
+const SessionRequest = v.object({ token: v.pipe(v.string(), v.minLength(1), v.maxLength(2048)) });
+
+/** The parts of siteverify's answer this reads. Anything else is a failed verification. */
+const SiteverifyOutcome = v.object({
+  success: v.boolean(),
+  hostname: v.optional(v.string()),
+  "error-codes": v.optional(v.array(v.string())),
+});
+
+const UpstreamOverrides = v.record(v.string(), v.string());
+const ProxyTimeouts = v.object({
+  headersMs: v.optional(v.pipe(v.number(), v.minValue(0))),
+  bodyMs: v.optional(v.pipe(v.number(), v.minValue(0))),
+});
+
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
     status,
@@ -69,29 +86,37 @@ export async function handleSession(request: Request, env: Env): Promise<Respons
   if (request.method !== "POST") return json(405, { error: "method not allowed" }, { allow: "GET, POST" });
   if (!isSameOriginFetch(request)) return json(403, { error: "cross-site request" });
 
-  let token: unknown;
+  let body: unknown;
   try {
-    token = ((await request.json()) as { token?: unknown }).token;
+    body = await request.json();
   } catch {
-    token = undefined;
+    body = undefined;
   }
-  if (typeof token !== "string" || !token || token.length > 2048) return json(400, { error: "missing token" });
+  const parsed = v.safeParse(SessionRequest, body);
+  if (!parsed.success) return json(400, { error: "missing token" });
+  const { token } = parsed.output;
 
   const form = new FormData();
   form.set("secret", env.TURNSTILE_SECRET_KEY);
   form.set("response", token);
   const ip = request.headers.get("cf-connecting-ip");
   if (ip) form.set("remoteip", ip);
-  let outcome: { success?: boolean; hostname?: string; "error-codes"?: string[] };
+  let answer: unknown;
   try {
     const res = await fetch(env.TEST_SITEVERIFY_URL || SITEVERIFY, { method: "POST", body: form });
-    outcome = await res.json();
+    answer = await res.json();
   } catch {
     return json(502, { error: "could not reach Turnstile" });
   }
+  const outcome = v.safeParse(SiteverifyOutcome, answer);
+  if (!outcome.success) {
+    console.warn("strata: siteverify answered something unexpected", { issues: v.summarize(outcome.issues) });
+    return json(403, { error: "Turnstile verification failed" });
+  }
   const hostname = env.TURNSTILE_HOSTNAME || new URL(request.url).hostname;
-  if (outcome.success !== true || outcome.hostname !== hostname) {
-    console.warn("strata: Turnstile rejected a token", { errors: outcome["error-codes"], hostname: outcome.hostname });
+  const { success, hostname: solvedOn, "error-codes": errors } = outcome.output;
+  if (!success || solvedOn !== hostname) {
+    console.warn("strata: Turnstile rejected a token", { errors, hostname: solvedOn });
     return json(403, { error: "Turnstile verification failed" });
   }
 
@@ -130,8 +155,8 @@ export async function handleProxy(request: Request, env: Env): Promise<Response>
   }
 
   const requestUrl = new URL(request.url);
-  const upstreamOverrides = testJson<Record<string, string>>(env, "TEST_UPSTREAM_OVERRIDES");
-  const timeouts = testJson<{ headersMs?: number; bodyMs?: number }>(env, "TEST_PROXY_TIMEOUTS");
+  const upstreamOverrides = testJson(env, "TEST_UPSTREAM_OVERRIDES", UpstreamOverrides);
+  const timeouts = testJson(env, "TEST_PROXY_TIMEOUTS", ProxyTimeouts);
   const target = requestUrl.searchParams.get("url");
   const log = { session: check.session.id.slice(0, 8), method, target };
   const response = await proxyFetch(target, method, request.headers, body, {
@@ -147,14 +172,23 @@ export async function handleProxy(request: Request, env: Env): Promise<Response>
   return response;
 }
 
-/** Parses a test-only JSON var, or undefined if it's unset or not JSON. */
-function testJson<T>(env: Env, name: "TEST_UPSTREAM_OVERRIDES" | "TEST_PROXY_TIMEOUTS"): T | undefined {
+/** Parses a test-only JSON var, or undefined if it's unset, not JSON or not what `schema` describes. */
+function testJson<S extends v.GenericSchema>(
+  env: Env,
+  name: "TEST_UPSTREAM_OVERRIDES" | "TEST_PROXY_TIMEOUTS",
+  schema: S,
+): v.InferOutput<S> | undefined {
   const value = env[name];
   if (!value) return undefined;
+  let data: unknown;
   try {
-    return JSON.parse(value) as T;
+    data = JSON.parse(value);
   } catch {
     console.error(`strata: ${name} is not JSON; ignoring it`);
     return undefined;
   }
+  const parsed = v.safeParse(schema, data);
+  if (parsed.success) return parsed.output;
+  console.error(`strata: ${name} is malformed; ignoring it`, v.summarize(parsed.issues));
+  return undefined;
 }

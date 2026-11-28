@@ -1,9 +1,15 @@
 // The page's half of guest networking: a Turnstile challenge, solved before
 // boot, buys a session cookie from the Worker's /session, which /proxy then
 // requires. See "Networking" in the README.
+import * as v from "valibot";
 
 /** Renew this long before the session runs out. */
 export const RENEW_BEFORE_MS = 5 * 60_000;
+
+/** GET /session's answer when networking is configured. */
+const SiteKeyResponse = v.object({ siteKey: v.pipe(v.string(), v.nonEmpty()) });
+/** POST /session's answer: when the new session cookie runs out, in milliseconds since the epoch. */
+const SessionResponse = v.object({ expiresAt: v.pipe(v.number(), v.finite()) });
 
 const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
@@ -21,8 +27,8 @@ export async function networkSiteKey(root: string): Promise<string | undefined> 
   try {
     const res = await fetch(new URL("session", root), { cache: "no-store" });
     if (!res.ok || !res.headers.get("content-type")?.includes("application/json")) return undefined;
-    const { siteKey } = (await res.json()) as { siteKey?: unknown };
-    return typeof siteKey === "string" && siteKey ? siteKey : undefined;
+    const parsed = v.safeParse(SiteKeyResponse, await res.json());
+    return parsed.success ? parsed.output.siteKey : undefined;
   } catch {
     return undefined;
   }
@@ -81,7 +87,9 @@ export function startSession({ root, siteKey, container, onChange, onInteractive
         body: JSON.stringify({ token }),
       });
       if (!res.ok) throw new Error(`/session answered ${res.status}`);
-      const { expiresAt } = (await res.json()) as { expiresAt: number };
+      const parsed = v.safeParse(SessionResponse, await res.json());
+      if (!parsed.success) throw new Error("/session answered without an expiry");
+      const { expiresAt } = parsed.output;
       set("ok");
       clearTimeout(renewTimer);
       renewTimer = setTimeout(renew, Math.max(10_000, expiresAt - Date.now() - RENEW_BEFORE_MS));
