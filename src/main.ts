@@ -4,11 +4,15 @@ import v86WasmUrl from "v86/build/v86.wasm?url";
 import { version as v86Version } from "v86/package.json";
 import versions from "../rubies/versions.json";
 import { planBoot } from "./boot";
+import { attachDisk, DISK_MOUNT } from "./disk";
+import { showDisk } from "./disk-status";
 import {
   browserTimezone,
   browserUtcOffsetMinutes,
   CONTROL_SERIAL,
   debian,
+  diskBytes,
+  diskUp,
   endsWithPrompt,
   type NetReply,
   netUp,
@@ -57,6 +61,9 @@ const DIM = (text: string) => `\x1b[2m${text}\x1b[0m\r\n`;
 // Networking needs the site's Worker; ask it for the Turnstile key while the
 // state downloads.
 const siteKeyRequest = networkSiteKey(base);
+// The persistent disk: this tab's if no other has it, and from IndexedDB if
+// it opens. Either way the guest gets a disk, since the saved state has one.
+const diskRequest = attachDisk({ size: diskBytes(guest) });
 
 const plan = await planBoot(guest, base, v86Version, {
   onStateDownload: (bytes) =>
@@ -70,6 +77,16 @@ if (plan.mode === "cold" && plan.rejected) {
 }
 
 const siteKey = await siteKeyRequest;
+const attached = await diskRequest;
+const disk = attached.disk;
+if (attached.reason) console.warn(`strata: ${DISK_MOUNT} won't be kept (${attached.reason})`);
+const diskStatus = showDisk(document.getElementById("disk")!, attached);
+// The guest's flushes never reach the disk, so write what's changed when the
+// page is hidden or closed too, not only on the disk's own timer.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void disk.flush();
+});
+addEventListener("pagehide", () => void disk.flush());
 
 // What the page knows about the guest's network, shown in a corner only when
 // something needs the visitor's attention.
@@ -111,7 +128,7 @@ if (siteKey) {
 // outside ASCII, so encode what goes to the guest as UTF-8 ourselves.
 const utf8 = new TextEncoder();
 const emulator = new V86({
-  ...v86MachineOptions(guest),
+  ...v86MachineOptions(guest, disk),
   wasm_path: v86WasmUrl,
   bios: { url: `${base}bios/seabios.bin` },
   vga_bios: { url: `${base}bios/vgabios.bin` },
@@ -141,7 +158,7 @@ const batcher = new SerialBatcher(
 // The list of Rubies and a one-liner to try, printed above the first prompt.
 const welcome = welcomeText(
   Object.entries(versions).map(([version, entry]) => ({ version, ...entry })),
-  { network: !!siteKey },
+  { network: !!siteKey, disk: { mount: "~/work", kept: disk.persistent } },
 );
 // Readline's clear-screen with a numeric argument (M-1 C-l) redraws the
 // prompt on the current line instead of clearing the screen, so it lands
@@ -207,7 +224,24 @@ async function setClockThenWelcome(beforeWelcome?: () => void) {
   sendSize();
   showWelcome();
   releaseInput();
+  // In order on the one port: `net up` can hold it for 30 s.
+  await mountDisk();
   if (siteKey) void bringNetworkUp();
+}
+
+/**
+ * Has strata-control mount the persistent disk (formatting it on first use),
+ * after the clock is set, and never while the state is being saved.
+ */
+async function mountDisk() {
+  diskStatus.mounting();
+  const up = diskUp({ send: (line) => emulator.serial_send_bytes(CONTROL_SERIAL, utf8.encode(line)) });
+  emulator.add_listener("serial1-output-byte", up.push);
+  const ok = await up.done;
+  emulator.remove_listener("serial1-output-byte", up.push);
+  if (ok) console.info(`strata: ${DISK_MOUNT} is mounted`);
+  else console.warn(`strata: the guest didn't mount ${DISK_MOUNT} (${ok === false ? "disk failed" : "no answer"})`);
+  diskStatus.mounted(!!ok);
 }
 
 /**
@@ -262,4 +296,4 @@ emulator.add_listener("serial0-output-byte", (byte) => {
 term.onData((data) => sendInput(utf8.encode(data)));
 
 // Handles for debugging from the console and for the end-to-end tests.
-Object.assign(window, { strata: { emulator, term, bootMode: plan.mode, network } });
+Object.assign(window, { strata: { emulator, term, bootMode: plan.mode, network, disk, diskStatus } });

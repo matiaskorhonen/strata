@@ -39,6 +39,41 @@ nav a {
 nav a::before {
   content: "← " / "";
 }
+#disk {
+  margin-left: auto;
+  padding-left: 2ch;
+  min-width: 0;
+  display: flex;
+  gap: 1ch;
+  align-items: center;
+  color: #8a93a3;
+}
+#disk[hidden] {
+  display: none;
+}
+#disk-status {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#disk-reset {
+  flex: none;
+  font: inherit;
+  color: #7aa6da;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+#disk-reset[hidden] {
+  display: none;
+}
+#disk-reset:disabled {
+  color: inherit;
+  cursor: default;
+}
 #network {
   position: fixed;
   right: 16px;

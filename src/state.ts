@@ -14,6 +14,8 @@ export interface StateManifest {
   /** v86 npm version that saved the state. */
   v86Version: string;
   memoryMiB: number;
+  /** Size of the persistent disk (`hda`) attached when the state was saved, in bytes. */
+  diskBytes: number;
   cmdline: string;
   /** Size of `state.bin.zst` in bytes. */
   stateBytes: number;
@@ -25,7 +27,7 @@ export interface StateManifest {
 /** What the page is about to boot, to compare against the manifest. */
 export type StateExpectation = Pick<
   StateManifest,
-  "fsJsonSha256" | "v86Version" | "memoryMiB" | "cmdline"
+  "fsJsonSha256" | "v86Version" | "memoryMiB" | "diskBytes" | "cmdline"
 >;
 
 export type StateCheck = { ok: true; manifest: StateManifest } | { ok: false; reason: string };
@@ -42,7 +44,7 @@ export function checkStateManifest(manifest: unknown, expected: StateExpectation
   if (m.version !== STATE_MANIFEST_VERSION) {
     return { ok: false, reason: `unsupported manifest version ${JSON.stringify(m.version)}` };
   }
-  const fields = ["fsJsonSha256", "v86Version", "memoryMiB", "cmdline"] as const;
+  const fields = ["fsJsonSha256", "v86Version", "memoryMiB", "diskBytes", "cmdline"] as const;
   for (const field of fields) {
     if (m[field] !== expected[field]) {
       return {

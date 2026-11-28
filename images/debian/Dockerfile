@@ -76,11 +76,15 @@ COPY root.bashrc /root/.bashrc
 COPY console/strata-quiet-console.service /etc/systemd/system/strata-quiet-console.service
 RUN systemctl enable strata-quiet-console.service
 
-# The page's control service: clock, zone, network and console size, from
-# lines the page sends on the second serial port.
+# The page's control service: clock, zone, network, console size and the
+# persistent disk, from lines the page sends on the second serial port. The
+# disk (/dev/sda, which the page keeps in IndexedDB) is mounted at /root/work
+# on "disk up", never while the state is saved; the directory is there so
+# it's the same before and after.
 COPY --chmod=755 control/strata-control /usr/local/sbin/strata-control
 COPY control/strata-control.service /etc/systemd/system/strata-control.service
-RUN systemctl enable strata-control.service
+RUN systemctl enable strata-control.service && \
+    mkdir -p /root/work
 
 # Networking, brought up by strata-control on "net up" from the page (see the
 # README's "Networking"). systemd-networkd is in the systemd package; keep it

@@ -35,6 +35,17 @@ describe("welcomeText", () => {
     expect(lines.length).toBeLessThanOrEqual(8);
   });
 
+  it("says whether files in the disk's mount are kept", () => {
+    const kept = plain(welcomeText([ruby("0.95", "1995-12-21")], { disk: { mount: "~/work", kept: true } }));
+    expect(kept).toContain("Files in ~/work/ are kept in this browser; everything else goes when you leave.");
+    const lost = plain(welcomeText([ruby("0.95", "1995-12-21")], { disk: { mount: "~/work", kept: false } }));
+    expect(lost).toContain("Files in ~/work/ won't be kept this time (see the top of the page).");
+    const both = plain(
+      welcomeText([ruby("0.95", "1995-12-21")], { network: true, disk: { mount: "~/work", kept: true } }),
+    );
+    expect(both.length).toBeLessThanOrEqual(10);
+  });
+
   it("ends each line with CRLF, ready for the terminal", () => {
     const text = welcomeText([ruby("0.95", "1995-12-21")]);
     expect(text.endsWith("\r\n")).toBe(true);

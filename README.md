@@ -13,14 +13,18 @@ that only exists to give the guest an HTTP proxy (see
 [Networking](#networking)); everything else works without it.
 
 Instead of booting Linux on every page load, the page restores a snapshot of
-the emulator saved at the shell prompt (`state.bin.zst`, about 17 MiB), so it
+the emulator saved at the shell prompt (`state.bin.zst`, about 20 MiB), so it
 reaches a prompt in a few seconds. The snapshot is only valid for the exact
 image it was saved from: `state.json` records the SHA-256 of the 9p index
-(`fs.json`), the v86 version, the guest memory size and the kernel command
-line, plus the size and SHA-256 of the state file itself. The page downloads
+(`fs.json`), the v86 version, the guest memory size, the size of its disk and
+the kernel command line, plus the size and SHA-256 of the state file itself. The page downloads
 and verifies the state before handing it to v86, and if anything doesn't match
 what it is about to boot, or the state file is missing or damaged, it logs a
 warning and cold boots instead.
+
+Everything the guest writes to its root filesystem lives in memory and is gone
+on reload, except under `~/work`, a disk the page keeps in the browser's
+IndexedDB (see [The persistent disk](#the-persistent-disk)).
 
 ## Prerequisites
 
@@ -88,14 +92,16 @@ The VM is at `vm/` (`vm/index.astro`, which loads `src/main.ts`); its assets
 Open the printed URL and follow the link to `vm/`; the page restores the saved
 state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about
 half a minute). In the browser console, `strata.emulator` and `strata.term` are
-the v86 and ghostty-web instances, and `strata.bootMode` is `"state"` or
-`"cold"`.
+the v86 and ghostty-web instances, `strata.bootMode` is `"state"` or
+`"cold"`, and `strata.disk` is the persistent disk (`GuestDisk` in
+`src/disk.ts`).
 
 Above the first prompt, the page prints a short welcome: every Ruby in
 `rubies/versions.json` with its release date, a one-liner to try with the
 newest (its `checks.oneLiner`), where each release's sample scripts are
-(`~/samples/<version>/`, see [Historic Rubies](#historic-rubies)), and a note
-that the clock and time zone come from the browser. The page writes it to the terminal itself, then sends
+(`~/samples/<version>/`, see [Historic Rubies](#historic-rubies)), whether
+files in `~/work` will be kept, and a note that the clock and time zone come
+from the browser. The page writes it to the terminal itself, then sends
 readline `M-1 C-l`, which redraws the prompt on the next line without clearing
 the screen. It does this once the guest has set its clock and zone (see
 below): after a restore, as soon as the state is loaded; on a cold boot, once
@@ -203,6 +209,85 @@ The page sends it once the clock is set (so the service is known to be
 listening, and before `net up`, which can hold the port for up to 30 s), then
 100 ms after each refit, skipping a size it has already sent. Lines already on
 the screen aren't rewrapped when the window narrows.
+
+### The persistent disk
+
+The guest has one disk, v86's `hda` (`/dev/sda` in the guest): 256 MiB, ext4
+with no partition table, mounted at `/root/work` (`~/work`). Its contents are
+stored in the browser's IndexedDB, in a database called `strata-disk` for this
+site only, so files there are still there on the next visit, in this browser.
+Nothing leaves the browser: there's no export, and no syncing between
+browsers or devices. Clearing the site's data in the browser erases it.
+
+**How it's stored.** `GuestDisk` (`src/disk.ts`) is the buffer v86 reads and
+writes. It holds the whole disk in memory as 64 KiB blocks, loaded from the
+database when the page opens; blocks that were never written, or are all
+zeros again, read as zeros and take no space, so a new disk costs nothing and
+formatting it stores about 0.4 MiB. Writes are acknowledged to the guest at
+once and written behind: one `readwrite` transaction (with strict durability)
+for every block changed in the last second, and again whenever the page is
+hidden or closed (`visibilitychange`, `pagehide`). A block only counts as
+stored once its transaction has committed; if one fails (out of quota, say),
+the page says so in the top bar and tries again five seconds later. A
+`meta` record holds the format version, disk size and block size, and a disk
+made for different ones is refused rather than reused; reset it to start
+again.
+
+**The data-loss window.** v86 doesn't pass the guest's cache flushes to the
+buffer (its ATA `FLUSH CACHE` only raises an interrupt), so a guest `sync` or
+`fsync` can't wait for IndexedDB. Instead, the guest mounts the disk with
+`commit=1` and writes dirty pages back after a second
+(`vm.dirty_expire_centisecs` and `dirty_writeback_centisecs` set to 100), and
+the page commits a second after that. So something written in the last two
+or three seconds before the tab is closed or crashes may be lost; ext4's
+journal keeps the filesystem itself consistent, and `e2fsck -p` runs before
+every mount.
+
+**One tab at a time.** Two tabs writing to one disk would corrupt it, so the
+page takes a Web Lock (`strata-disk`, `ifAvailable`) before it opens the
+database, and holds it until the tab closes. A second tab gets a blank disk
+that lives only in memory, and says why at the top of the page. So does a page
+that can't open IndexedDB at all (some private modes, blocked storage, an
+`open()` that hangs for 5 s), or a browser without Web Locks: the guest still
+boots, `~/work` works for that visit, and the welcome says the files won't be
+kept. Another tab upgrading or deleting the database makes this one let go of
+it and say so, rather than block it.
+
+**Resetting it.** The *reset* link at the top right of the VM page asks for
+confirmation, deletes the database and reloads, and the guest formats a new
+disk. Only the tab holding the disk can reset it.
+
+**Saved states.** The guest kernel only finds disks that were there when it
+booted, so `build:state` attaches a blank, memory-only disk of the same size
+(through `v86MachineOptions()`, which the page uses too, and which refuses a
+disk of another size), checks the guest found it at `/dev/sda` and that
+nothing has it mounted, and records its size in `state.json`. A state built
+with another disk size, or none, isn't restored. `GuestDisk.get_state()` saves
+nothing of the disk, and its `set_state()` ignores what it's given, so
+restoring the state never replaces what's stored. With a disk attached, v86
+puts it first in the BIOS boot order, which doesn't matter here: the kernel
+is loaded from the 9p filesystem, not booted by the BIOS.
+
+**Mounting it.** Once the clock is set, the page sends `disk up` to
+`strata-control`, before `net up`. It flushes the disk's buffers (after a
+restore, the guest may still have cached blocks of the blank disk the state
+was built with), and looks at it with `blkid -p`: an ext4 filesystem is
+checked with `e2fsck -p` and mounted; a disk with no filesystem and nothing
+but zeros in its first MiB is formatted with `mkfs.ext4` first; anything else
+is left alone and the answer is `disk failed`. It answers `disk ok` or `disk
+failed`, and just `disk ok` if the disk is already mounted. The state is
+saved with the tools this runs, and the ext4 module, already loaded, so
+mounting takes about a second and a half after a restore, and about two the
+first time (with the format). The prompt doesn't wait for it, so a command
+typed in that moment sees the empty `/root/work` underneath. The kernel finds
+v86's PIIX3 IDE controller through `ata_piix`, which udev loads from the root
+filesystem, so the initramfs doesn't need it.
+
+Browsers may evict an origin's IndexedDB under storage pressure. After the
+first write is stored, the page asks for persistent storage
+(`navigator.storage.persist()`; Firefox asks the user, Chrome decides by
+itself), and hovering over the top bar shows how much the site is using
+(`navigator.storage.estimate()`).
 
 ### Networking
 
@@ -433,8 +518,16 @@ pnpm test
 runs the Vitest unit tests (`tests/unit/`) and the Worker's integration
 tests (`tests/integration/`), with the config in `vitest.config.ts`. `strata-control.test.ts` runs the guest's
 `strata-control` script on the host, with a temporary directory for `/`, a stub
-`date`, and stubs for `systemctl` and `systemd-networkd-wait-online` that
-hand out a fake lease. The `worker-*`
+`date`, stubs for `systemctl` and `systemd-networkd-wait-online` that
+hand out a fake lease, and stubs for the disk tools (`blkid`, `mkfs.ext4`,
+`e2fsck`, `mount`...) with a file standing in for `/dev/sda`.
+`disk.test.ts` covers `GuestDisk` and its IndexedDB store against
+[`fake-indexeddb`](https://github.com/dumbmatter/fakeIndexedDB): reads and
+writes across blocks, zeros for unwritten blocks, write-behind and its
+coalescing, blocks staying dirty when a transaction fails or they're written
+again mid-flush, reading back after a reload, refusing a disk made for
+another format or size, an `open()` that never settles, another tab deleting
+the database, and the lock (also with Node's own `navigator.locks`). The `worker-*`
 tests cover session signing and checking (valid, expired, tampered,
 malformed), the host checks with the allowlist off and on, header stripping
 and redirect handling. `tests/integration/worker.test.ts` runs the
@@ -503,7 +596,12 @@ first `checks.samples` script from `~/samples/<version>/`, using the
 code and expected output from its `checks`. The fallback tests serve a
 `state.json` with the wrong index hash, a missing state file and a corrupted
 one, and check that the page cold boots each time, with the welcome and the
-right time and zone. The time zone tests (`timezone.spec.ts`) run the page with
+right time and zone. The disk tests (`disk.spec.ts`) write a file to `~/work`
+after a restore, reload into a cold boot and read it back, write another, and
+read that back after a restore; check that a second tab gets a memory-only
+disk and says so, and gets the disk once the first tab is gone; that reset
+empties it; and that with IndexedDB failing, the guest still boots with a disk
+and the page says the files won't be kept. The time zone tests (`timezone.spec.ts`) run the page with
 Playwright's `timezoneId` set to `Asia/Kolkata` (+05:30) and to
 `America/New_York` (which has DST), and check `date +%z`, that the guest's
 local time is what the browser makes of the guest's own Unix time (so a guest
@@ -732,7 +830,7 @@ notes on each version's patches, extensions and bugs are in
 
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
-images/debian/control/     Guest service the page drives over the second serial port: clock, zone, network, terminal size
+images/debian/control/     Guest service the page drives over the second serial port: clock, zone, network, terminal size, disk
 images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
 rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
@@ -752,6 +850,8 @@ src/server/                What /session (Turnstile) and /proxy (the guest's HTT
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.mjs
 src/state.ts               Saved-state manifest check
+src/disk.ts                The persistent disk: v86 buffer, IndexedDB store, the one-tab lock (shared with the state build)
+src/disk-status.ts         The disk's line and reset link at the top of the VM page
 src/boot.ts                Chooses between restoring the saved state and a cold boot
 src/serial-batcher.ts      Batches serial output into one terminal write per frame
 src/network.ts             Turnstile, the session cookie and its renewal, on the page

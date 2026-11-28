@@ -10,6 +10,9 @@ import {
   guestUrls,
   timezoneLine,
   v86MachineOptions,
+  DISK_UP_LINE,
+  diskUp,
+  parseDiskReply,
 } from "../../src/guest";
 
 describe("guestUrls", () => {
@@ -37,8 +40,10 @@ describe("debian guest", () => {
 });
 
 describe("v86MachineOptions", () => {
+  const hda = { size: 256 * 1024 * 1024 };
+
   it("sizes memory from the guest so the saved state matches the page", () => {
-    expect(v86MachineOptions(debian)).toMatchObject({
+    expect(v86MachineOptions(debian, hda)).toMatchObject({
       memory_size: 128 * 1024 * 1024,
       cmdline: debian.cmdline,
       bzimage_initrd_from_filesystem: true,
@@ -46,7 +51,15 @@ describe("v86MachineOptions", () => {
   });
 
   it("adds the second serial port that carries strata-control", () => {
-    expect(v86MachineOptions(debian).uart1).toBe(true);
+    expect(v86MachineOptions(debian, hda).uart1).toBe(true);
+  });
+
+  it("attaches the disk as hda", () => {
+    expect(v86MachineOptions(debian, hda).hda).toBe(hda);
+  });
+
+  it("refuses a disk of another size than the state was saved with", () => {
+    expect(() => v86MachineOptions(debian, { size: 128 * 1024 * 1024 })).toThrow(/hda is 134217728 bytes/);
   });
 });
 
@@ -164,5 +177,35 @@ describe("browserUtcOffsetMinutes", () => {
   it("is minutes east of UTC, the opposite sign to getTimezoneOffset()", () => {
     const d = new Date(2026, 0, 1);
     expect(browserUtcOffsetMinutes(d)).toBe(-d.getTimezoneOffset());
+  });
+});
+
+describe("parseDiskReply", () => {
+  it("reads strata-control's answers and nothing else", () => {
+    expect(parseDiskReply("disk ok")).toBe(true);
+    expect(parseDiskReply("disk ok\r")).toBe(true);
+    expect(parseDiskReply("disk failed")).toBe(false);
+    for (const line of ["ok 1700000000", "disk", "disk up", "disk ok now", "net ok 1.2.3.4", "tz ok UTC"]) {
+      expect(parseDiskReply(line), line).toBeUndefined();
+    }
+  });
+});
+
+describe("diskUp", () => {
+  const bytes = (s: string) => [...s].map((c) => c.charCodeAt(0));
+
+  it("sends disk up and resolves with the answer, ignoring the other lines", async () => {
+    const sent: string[] = [];
+    const disk = diskUp({ send: (l) => sent.push(l), setTimeout: () => 0, clearTimeout: () => {} });
+    expect(sent).toEqual([DISK_UP_LINE]);
+    for (const b of bytes("ok 1700000000\ntz ok UTC\ndisk failed\ndisk ok\n")) disk.push(b);
+    expect(await disk.done).toBe(false);
+  });
+
+  it("resolves to undefined when nothing answers in time", async () => {
+    let fire!: () => void;
+    const disk = diskUp({ send: () => {}, setTimeout: (cb) => (fire = cb), clearTimeout: () => {} });
+    fire();
+    expect(await disk.done).toBeUndefined();
   });
 });

@@ -15,7 +15,16 @@ import { fileURLToPath } from "node:url";
 import { constants, zstdCompress } from "node:zlib";
 import { promisify } from "node:util";
 import { V86 } from "v86";
-import { CONTROL_SERIAL, endsWithPrompt, guests, stripEscapes, syncClock, v86MachineOptions } from "../src/guest.ts";
+import { DISK_MOUNT, GuestDisk } from "../src/disk.ts";
+import {
+  CONTROL_SERIAL,
+  diskBytes,
+  endsWithPrompt,
+  guests,
+  stripEscapes,
+  syncClock,
+  v86MachineOptions,
+} from "../src/guest.ts";
 import { STATE_MANIFEST_VERSION, sha256Hex } from "../src/state.ts";
 
 const BOOT_TIMEOUT_MS = 15 * 60_000;
@@ -49,8 +58,13 @@ await rm(manifestPath, { force: true });
 const fsJsonSha256 = await sha256Hex(await readFile(fsJson));
 const v86Version = JSON.parse(await readFile(require.resolve("v86/package.json"), "utf8")).version;
 
+// The persistent disk, as on the page but all zeros and memory-only: the
+// guest has to have found it at boot, and the state saves none of its
+// contents (GuestDisk.get_state()), so the page's stored disk is never
+// replaced by this one.
+const disk = new GuestDisk({ size: diskBytes(guest) });
 const emulator = new V86({
-  ...v86MachineOptions(guest),
+  ...v86MachineOptions(guest, disk),
   wasm_path: require.resolve("v86/build/v86.wasm"),
   bios: { url: join(root, "public", "bios", "seabios.bin") },
   vga_bios: { url: join(root, "public", "bios", "vgabios.bin") },
@@ -131,6 +145,13 @@ await run("systemctl is-system-running --wait >/dev/null; dmesg -n 1");
 // `date` over 9p first would make that wait longer.
 await run("sync; echo 3 >/proc/sys/vm/drop_caches");
 
+// Likewise for what "disk up" runs, so mounting the disk after a restore
+// doesn't wait on 9p, and ext4 (loaded now, nothing mounted) is ready. None
+// of these touch the disk.
+await run(
+  "modprobe ext4; for t in blkid e2fsck mke2fs mountpoint blockdev cmp mount; do $t --version >/dev/null 2>&1 || $t -V >/dev/null 2>&1; done; true",
+);
+
 // The page sets the clock after a restore by writing to the second serial
 // port, so the control service must be reading it when the state is saved. Set
 // a time that can't be the current one, check it took, and set it back.
@@ -174,6 +195,29 @@ if (networkd !== "inactive") {
 }
 console.log(`Network interface: ${nics.join(", ")} (down until "net up")`);
 
+// The persistent disk must be there, the size the page will attach, and
+// unmounted: the page mounts it with "disk up" after a restore. Only sysfs is
+// read here, not the disk. What the kernel and udev read from it at boot (all
+// zeros) went with the drop_caches above, and strata-control flushes the
+// disk's buffers again before it looks for a filesystem, so the restored
+// guest reads the stored disk, not this blank one.
+const sectors = Number((await run("cat /sys/block/sda/size 2>/dev/null")).trim());
+if (sectors * 512 !== diskBytes(guest)) {
+  console.error(`The guest has no ${guest.diskMiB} MiB disk at /dev/sda (sectors: ${sectors}); lsmod says:`);
+  console.error(await run("lsmod | grep -iE 'ata|sd_mod'"));
+  process.exit(1);
+}
+const mounted = (await run(`grep -c '^/dev/sda ' /proc/mounts; mountpoint -q ${DISK_MOUNT} && echo mounted`)).trim();
+if (mounted !== "0") {
+  console.error(`/dev/sda or ${DISK_MOUNT} is mounted (${JSON.stringify(mounted)}); it must stay unmounted until "disk up"`);
+  process.exit(1);
+}
+if (disk.storedBytes !== 0) {
+  console.error(`The guest wrote ${disk.storedBytes} bytes to the disk while the state was being built`);
+  process.exit(1);
+}
+console.log(`Disk: /dev/sda, ${guest.diskMiB} MiB (unmounted until "disk up")`);
+
 console.log(`strata-control is running; guest time ${(await run("date +%FT%T%z")).trim()}`);
 
 await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
@@ -199,6 +243,7 @@ await writeFile(
       fsJsonSha256,
       v86Version,
       memoryMiB: guest.memoryMiB,
+      diskBytes: diskBytes(guest),
       cmdline: guest.cmdline,
       stateBytes: compressed.length,
       stateSha256: await sha256Hex(compressed),

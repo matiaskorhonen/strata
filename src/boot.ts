@@ -1,4 +1,4 @@
-import { type GuestConfig, guestUrls } from "./guest";
+import { diskBytes, type GuestConfig, guestUrls } from "./guest";
 import { checkStateFile, checkStateManifest, sha256Hex } from "./state";
 
 export type BootPlan =
@@ -39,7 +39,8 @@ async function fetchBuffer(url: string): Promise<ArrayBuffer | undefined> {
 
 /**
  * Restore the guest from its saved state if `state.json` says it was saved
- * from this exact `fs.json`, v86 version and machine, and the state file
+ * from this exact `fs.json`, v86 version and machine (memory, disk size and
+ * kernel command line), and the state file
  * downloads intact; cold boot otherwise.
  */
 export async function planBoot(
@@ -79,6 +80,7 @@ export async function planBoot(
     fsJsonSha256: await sha256Hex(fsJson),
     v86Version,
     memoryMiB: guest.memoryMiB,
+    diskBytes: diskBytes(guest),
     cmdline: guest.cmdline,
   });
   if (!check.ok) return cold(check.reason, basefs);

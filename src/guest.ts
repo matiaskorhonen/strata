@@ -3,6 +3,11 @@ export interface GuestConfig {
   /** Directory name under `public/images/`, matching `images/<name>/`. */
   name: string;
   memoryMiB: number;
+  /**
+   * Size of the persistent disk (`hda`, see src/disk.ts). Part of the
+   * machine, so the saved state has a disk of this size attached too.
+   */
+  diskMiB: number;
   cmdline: string;
   /** The shell prompt on the serial console, with colors stripped. */
   prompt: string;
@@ -11,6 +16,7 @@ export interface GuestConfig {
 export const debian: GuestConfig = {
   name: "debian",
   memoryMiB: 128,
+  diskMiB: 256,
   cmdline: [
     "rw",
     "root=host9p",
@@ -32,13 +38,32 @@ export const guests: Record<string, GuestConfig> = { debian };
 /** Video memory; part of the saved state, so it must match between build and page. */
 export const VGA_MEMORY_BYTES = 2 * 1024 * 1024;
 
+/** The persistent disk's size in bytes. */
+export function diskBytes(guest: GuestConfig): number {
+  return guest.diskMiB * 1024 * 1024;
+}
+
 /**
  * v86 options shared by the page and the state builder (`scripts/build-state.mjs`).
  * Anything that affects the machine's hardware has to be identical in both, or
  * the saved state won't restore.
+ *
+ * `hda` is the persistent disk (a GuestDisk from src/disk.ts): stored in
+ * IndexedDB on the page, all zeros and memory-only in the builder. It must be
+ * diskBytes(guest) long either way, since the guest kernel only sees disks
+ * that were there when it booted, and the disk's size is in the state.
  */
-export function v86MachineOptions(guest: GuestConfig) {
+export function v86MachineOptions<Disk extends { size: number }>(guest: GuestConfig, hda: Disk) {
+  if (hda.size !== diskBytes(guest)) {
+    throw new RangeError(`hda is ${hda.size} bytes; ${guest.name} needs ${diskBytes(guest)}`);
+  }
   return {
+    // The primary IDE master: v86 only sets up a primary channel when there's
+    // an hda. With one, v86 boots from it first, but the kernel comes from
+    // the 9p filesystem (bzimage_initrd_from_filesystem) and never the BIOS.
+    // v86's types only list the images it loads itself, but it takes any
+    // object with get, set and load as a ready buffer.
+    hda: hda as unknown as { buffer: ArrayBuffer },
     memory_size: guest.memoryMiB * 1024 * 1024,
     vga_memory_size: VGA_MEMORY_BYTES,
     bzimage_initrd_from_filesystem: true,
@@ -97,6 +122,20 @@ export function networkOptions(root: string) {
   };
 }
 
+/** The line that asks strata-control to mount the persistent disk; see parseDiskReply(). */
+export const DISK_UP_LINE = "disk up\n";
+
+/**
+ * strata-control's answer to `disk up` (`disk ok` or `disk failed`): whether
+ * the disk is mounted, or undefined if `line` isn't one.
+ */
+export function parseDiskReply(line: string): boolean | undefined {
+  const text = line.replace(/\r$/, "");
+  if (text === "disk ok") return true;
+  if (text === "disk failed") return false;
+  return undefined;
+}
+
 /** The line that asks strata-control to bring the network up; see parseNetReply(). */
 export const NET_UP_LINE = "net up\n";
 
@@ -114,37 +153,42 @@ export function parseNetReply(line: string): NetReply | undefined {
   return undefined;
 }
 
-export interface NetUpOptions {
+export interface ControlRequestOptions {
   /** Writes a line to the guest's control port. */
   send(line: string): void;
-  /** How long to wait for strata-control's answer (it gives DHCP 30 s). */
+  /** How long to wait for strata-control's answer. */
   timeoutMs?: number;
   setTimeout?: (cb: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
 }
 
 /**
- * Asks strata-control to bring the network up (`net up`), once the clock is
- * set, and resolves to its answer, or undefined if none came in time.
+ * Sends `request` to strata-control and resolves to the first line `parse`
+ * recognizes as its answer, or undefined if none came within `timeoutMs`.
+ * Feed it every byte from the control port through `push`.
  */
-export function netUp({
-  send,
-  timeoutMs = 45_000,
-  setTimeout: set = (cb, ms) => globalThis.setTimeout(cb, ms),
-  clearTimeout: clear = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
-}: NetUpOptions): { push(byte: number): void; done: Promise<NetReply | undefined> } {
-  let resolve!: (reply: NetReply | undefined) => void;
-  const done = new Promise<NetReply | undefined>((r) => (resolve = r));
+function controlRequest<T>(
+  request: string,
+  parse: (line: string) => T | undefined,
+  {
+    send,
+    timeoutMs,
+    setTimeout: set = (cb, ms) => globalThis.setTimeout(cb, ms),
+    clearTimeout: clear = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof globalThis.setTimeout>),
+  }: ControlRequestOptions & { timeoutMs: number },
+): { push(byte: number): void; done: Promise<T | undefined> } {
+  let resolve!: (reply: T | undefined) => void;
+  const done = new Promise<T | undefined>((r) => (resolve = r));
   let settled = false;
   let line = "";
-  const finish = (reply: NetReply | undefined) => {
+  const finish = (reply: T | undefined) => {
     if (settled) return;
     settled = true;
     clear(timer);
     resolve(reply);
   };
   const timer = set(() => finish(undefined), timeoutMs);
-  send(NET_UP_LINE);
+  send(request);
   return {
     push(byte) {
       if (settled) return;
@@ -152,12 +196,30 @@ export function netUp({
         line = (line + String.fromCharCode(byte)).slice(-64);
         return;
       }
-      const reply = parseNetReply(line);
+      const reply = parse(line);
       line = "";
-      if (reply) finish(reply);
+      if (reply !== undefined) finish(reply);
     },
     done,
   };
+}
+
+/**
+ * Asks strata-control to bring the network up (`net up`), once the clock is
+ * set, and resolves to its answer, or undefined if none came in time (it
+ * gives DHCP 30 s).
+ */
+export function netUp({ timeoutMs = 45_000, ...options }: ControlRequestOptions) {
+  return controlRequest(NET_UP_LINE, parseNetReply, { ...options, timeoutMs });
+}
+
+/**
+ * Asks strata-control to mount the persistent disk (`disk up`), formatting it
+ * first if it's blank, and resolves to whether it did, or undefined if it
+ * didn't answer in time. Formatting a new disk takes a while in the emulator.
+ */
+export function diskUp({ timeoutMs = 120_000, ...options }: ControlRequestOptions) {
+  return controlRequest(DISK_UP_LINE, parseDiskReply, { ...options, timeoutMs });
 }
 
 /**

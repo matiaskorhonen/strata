@@ -5,6 +5,7 @@ const expected: StateExpectation = {
   fsJsonSha256: "a".repeat(64),
   v86Version: "0.5.476+g9457e7a",
   memoryMiB: 128,
+  diskBytes: 256 * 1024 * 1024,
   cmdline: "rw root=host9p console=ttyS0",
 };
 
@@ -30,11 +31,18 @@ describe("checkStateManifest", () => {
   it.each([
     ["v86Version", "0.5.500+gdeadbee"],
     ["memoryMiB", 256],
+    ["diskBytes", 128 * 1024 * 1024],
     ["cmdline", "rw root=host9p console=ttyS0 quiet"],
   ] as const)("rejects a %s mismatch", (field, value) => {
     const check = checkStateManifest(manifest, { ...expected, [field]: value });
     expect(check.ok).toBe(false);
     expect(!check.ok && check.reason).toContain(`${field} mismatch`);
+  });
+
+  it("rejects a state saved before the machine had a disk", () => {
+    const { diskBytes: _, ...withoutDisk } = manifest;
+    const check = checkStateManifest(withoutDisk, expected);
+    expect(!check.ok && check.reason).toBe("diskBytes mismatch (state: undefined, page: 268435456)");
   });
 
   it.each([

@@ -9,6 +9,11 @@ import "../../style.css";
 <Base title="Strata VM">
   <nav aria-label="Site">
     <a href="../">home</a>
+    <!-- The persistent disk (~/work): whether it's kept, and a way to wipe it. -->
+    <div id="disk" hidden aria-live="polite">
+      <span id="disk-status"></span>
+      <button id="disk-reset" type="button" hidden>reset</button>
+    </div>
   </nav>
   <div id="terminal"></div>
   <!-- Turnstile's widget, if it needs a click, and network notices. -->
