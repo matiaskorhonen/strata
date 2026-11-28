@@ -121,14 +121,7 @@ The site is a Worker named `strata` on [Cloudflare Workers static assets](https:
 
 ### Caching
 
-`public/_headers` (copied into `dist/client/`, read by Workers at deploy time and not served) sets the cache headers for assets, and the Cloudflare adapter adds the rule for Astro's bundles. They don't apply to the Worker's responses:
-
-| Path | `Cache-Control` |
-| --- | --- |
-| `images/<guest>/flat/*` (named by content SHA-256) and `_astro/*` (hashed by Astro) | `public, max-age=31536000, immutable` |
-| Everything else: `index.html`, `fs.json`, `state.json`, `state.bin.zst`, `bios/*` | Workers' default, `public, max-age=0, must-revalidate`, with an `ETag` |
-
-`src/boot.ts` fetches `fs.json`, `state.json` and the state with `cache: "no-cache"`, so a repeat visit revalidates them and gets `304 Not Modified` for any that haven't changed, rather than downloading the state again; after a deploy that changes them, it gets the new ones. The `.bin.zst` files have no registered type, so they're served as stored, with no `Content-Encoding` (checked under `wrangler dev`), and v86 gets the zstd bytes it decompresses itself; Cloudflare only compresses text-like types. `public/.assetsignore` keeps stray files such as `.DS_Store` out of the deployment.
+The `flat/` files (named by content hash) and Astro's `_astro/` bundles are cached as immutable for a year; everything else, including `fs.json` and the saved state, revalidates on every visit and comes back as a `304` when unchanged. The rules are in `public/_headers`, and `public/.assetsignore` keeps stray files out of the deployment.
 
 ### Limits
 

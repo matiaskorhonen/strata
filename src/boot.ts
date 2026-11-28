@@ -20,6 +20,10 @@ export interface PlanHooks {
   onStateDownload?: (bytes: number) => void;
 }
 
+// `no-cache` revalidates fs.json, state.json and the state on every visit, so
+// a repeat visit gets 304s for what hasn't changed instead of downloading the
+// state again, and a visit after a deploy gets the new ones (see
+// public/_headers).
 async function fetchOk(url: string): Promise<Response | undefined> {
   try {
     const res = await fetch(url, { cache: "no-cache" });

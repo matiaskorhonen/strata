@@ -6,6 +6,11 @@
 # "Cache-Control: public, max-age=0, must-revalidate" with an ETag, so
 # index.html, fs.json, state.json and state.bin.zst revalidate on every visit
 # and come back as 304s when unchanged.
+#
+# The .bin.zst files have no registered type, so Workers serves them as
+# stored, with no Content-Encoding (checked under wrangler dev), and v86 gets
+# the zstd bytes it decompresses itself. Cloudflare only compresses text-like
+# types.
 
 # The 9p store: each file is named by the SHA-256 of its contents.
 /images/:guest/flat/*
