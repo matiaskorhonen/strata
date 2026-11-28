@@ -33,6 +33,24 @@ const guest = debian;
 const FONT_FAMILY = '"Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const FONT_SIZE = 14;
 
+// How much history the terminal keeps, as the byte budget ghostty-web wants.
+// Its `scrollback` option is documented as a number of lines, but the value is
+// passed as is to libghostty's `max_scrollback`, which is in bytes
+// (https://github.com/coder/ghostty-web/issues/140). The 10000 that reads as
+// 10,000 lines kept about 1,060 at 80 columns, and 237 at 200. If an upgrade
+// of ghostty-web fixes that, pass SCROLLBACK_LINES itself instead: this many
+// lines would be far too much.
+//
+// The budget is fixed when the terminal opens, before it's fitted to the
+// window, so it's for a wide one. A plain row takes about 13 bytes per column
+// (measured with 0.4.0, page overhead included) and heavily styled ones more,
+// so allow 16: 32 MB in all, which keeps 10,000 plain lines at up to 250
+// columns and 31,600 at 80. Memory is only taken up as the history fills.
+const SCROLLBACK_LINES = 10_000;
+const SCROLLBACK_COLS = 200;
+const SCROLLBACK_BYTES_PER_CELL = 16;
+const SCROLLBACK_BYTES = SCROLLBACK_LINES * SCROLLBACK_COLS * SCROLLBACK_BYTES_PER_CELL;
+
 // ghostty-web measures the cell size once when the terminal opens, so the web
 // font must be loaded by then or the grid is sized for the fallback font.
 await Promise.all([
@@ -45,7 +63,7 @@ await Promise.all([
 const term = new Terminal({
   fontSize: FONT_SIZE,
   cursorBlink: true,
-  scrollback: 10000,
+  scrollback: SCROLLBACK_BYTES, // bytes, not lines: see above
   fontFamily: FONT_FAMILY,
   theme: { background: "#101216", foreground: "#d8dee9" },
 });
