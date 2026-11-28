@@ -76,11 +76,12 @@ which runs `astro dev` on `http://localhost:4321/`: the pages, and the
 
 The site has two pages, in `src/pages/`, sharing the `<head>` in
 `src/layouts/Base.astro`. The home page (`index.astro`, styled with
-[WebTUI](https://webtui.ironclad.sh/) in `src/home.css` to match the terminal's
-colours and font) describes the project and links to the VM. Its ASCII-art
-header is rendered with figlet at build time by `src/components/Figlet.astro`,
-so no figlet ships to the browser; `RubyList.astro` lists the Rubies in
-`rubies/versions.json`, and `BootPrompt.astro` is the prompt that Enter runs.
+[WebTUI](https://webtui.ironclad.sh/) in `src/styles/global.css` to match the
+terminal's colours and font) describes the project and links to the VM. Its
+ASCII-art header is rendered with figlet at build time by
+`src/components/Figlet.astro`, so no figlet ships to the browser;
+`RubyList.astro` lists the Rubies in `rubies/versions.json`, and
+`BootPrompt.astro` is the prompt that Enter runs.
 The VM is at `vm/` (`vm/index.astro`, which loads `src/main.ts`); its assets
 (`bios/`, `images/`) are at the site root.
 
@@ -667,6 +668,7 @@ public/_headers            Cache headers for Workers static assets
 src/pages/                 The home page, vm/, the 404 page, and the /session and /proxy endpoints
 src/layouts/Base.astro     The <head> both pages share
 src/components/            Figlet art, the list of Rubies and the boot prompt on the home page
+src/styles/global.css      The home page's WebTUI layers and imports, colours and layout
 src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.mjs

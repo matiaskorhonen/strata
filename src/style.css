@@ -9,8 +9,8 @@ body {
 }
 #terminal {
   position: fixed;
-  /* The home page's text column (home.css): 80ch, centred, and 2ch from
-     the edges when the window is narrower. The font is the terminal's, so
+  /* The home page's text column (styles/global.css): 80ch, centred, and 2ch
+     from the edges when the window is narrower. The font is the terminal's, so
      ch here is the home page's ch. */
   font: 14px "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   inset: 8px max(2ch, (100% - 80ch) / 2);
@@ -46,7 +46,7 @@ body {
   margin-top: 8px;
 }
 
-/* Fade to and from the home page (home.css opts in the same way). */
+/* Fade to and from the home page (styles/global.css opts in the same way). */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
