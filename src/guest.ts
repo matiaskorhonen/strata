@@ -73,7 +73,7 @@ export function clockLine(ms: number): string {
 /**
  * The page-only part of the v86 network options: the fetch backend, which
  * turns the guest's HTTP requests into `fetch()`es through the site's proxy
- * at `<root>proxy?url=<target>` (see worker/). v86 reads `cors_proxy` on
+ * at `<root>proxy?url=<target>` (see src/server/). v86 reads `cors_proxy` on
  * every request, and the session is a cookie, so a renewed session takes
  * effect without touching the emulator.
  */

@@ -1,5 +1,7 @@
-// The site's Worker. Static assets are served without it; wrangler.jsonc
-// runs it first only for /session and /proxy. See "Networking" in the README.
+// What /session and /proxy do, as plain (Request, Env) => Response functions:
+// src/pages/session.ts and src/pages/proxy.ts are thin Astro endpoints around
+// them, and tests/integration/worker.ts runs them without Astro. See
+// "Networking" in the README.
 import { parseAllowedHosts } from "./hosts";
 import { MAX_BODY_BYTES, proxyFetch, textResponse } from "./proxy";
 import { readCookie, SESSION_COOKIE, sessionCookie, signSession, verifySession } from "./session";
@@ -8,6 +10,12 @@ interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
+/**
+ * What the handlers read from the Worker's env. Everything is optional: until
+ * the Turnstile keys and SESSION_SECRET are all set, both endpoints answer
+ * 503. (The generated Cloudflare.Env in worker-configuration.d.ts types the
+ * vars and bindings in wrangler.jsonc, but not secrets or test-only vars.)
+ */
 export interface Env {
   /** Turnstile's public site key, for the page's widget. */
   TURNSTILE_SITE_KEY?: string;
@@ -24,6 +32,8 @@ export interface Env {
   ALLOWED_HOSTS?: string;
   /** Tests only: JSON map of hostname to the origin to connect to instead. */
   TEST_UPSTREAM_OVERRIDES?: string;
+  /** Tests only: where to check Turnstile tokens instead of Cloudflare's siteverify. */
+  TEST_SITEVERIFY_URL?: string;
   PROXY_RATE_LIMIT?: RateLimit;
 }
 
@@ -48,7 +58,7 @@ function configured(env: Env): env is Env & Required<Pick<Env, "TURNSTILE_SITE_K
   return !!(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY && env.SESSION_SECRET);
 }
 
-async function handleSession(request: Request, env: Env): Promise<Response> {
+export async function handleSession(request: Request, env: Env): Promise<Response> {
   if (!configured(env)) return json(503, { error: "networking is not configured" });
   if (request.method === "GET") return json(200, { siteKey: env.TURNSTILE_SITE_KEY });
   if (request.method !== "POST") return json(405, { error: "method not allowed" }, { allow: "GET, POST" });
@@ -69,7 +79,7 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
   if (ip) form.set("remoteip", ip);
   let outcome: { success?: boolean; hostname?: string; "error-codes"?: string[] };
   try {
-    const res = await fetch(SITEVERIFY, { method: "POST", body: form });
+    const res = await fetch(env.TEST_SITEVERIFY_URL || SITEVERIFY, { method: "POST", body: form });
     outcome = await res.json();
   } catch {
     return json(502, { error: "could not reach Turnstile" });
@@ -84,7 +94,7 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
   return json(200, { expiresAt: session.expires * 1000 }, { "set-cookie": sessionCookie(value) });
 }
 
-async function handleProxy(request: Request, env: Env): Promise<Response> {
+export async function handleProxy(request: Request, env: Env): Promise<Response> {
   if (!configured(env)) return textResponse(503, "strata proxy: networking is not configured");
   if (!isSameOriginFetch(request)) return textResponse(403, "strata proxy: cross-site request");
   const method = request.method.toUpperCase();
@@ -130,12 +140,3 @@ async function handleProxy(request: Request, env: Env): Promise<Response> {
   console.log("strata proxy", { session: check.session.id.slice(0, 8), method, target, status: response.status });
   return response;
 }
-
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(request.url);
-    if (pathname === "/session") return handleSession(request, env);
-    if (pathname === "/proxy") return handleProxy(request, env);
-    return new Response("Not found\n", { status: 404 });
-  },
-};

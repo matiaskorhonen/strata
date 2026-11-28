@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseAllowedHosts } from "../../worker/hosts";
-import { MAX_REDIRECTS, proxyFetch } from "../../worker/proxy";
+import { parseAllowedHosts } from "../../src/server/hosts";
+import { MAX_REDIRECTS, proxyFetch } from "../../src/server/proxy";
 
 type Call = { url: string; method: string; body?: string; headers: Headers };
 

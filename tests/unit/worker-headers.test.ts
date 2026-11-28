@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downstreamResponseHeaders, upstreamRequestHeaders } from "../../worker/headers";
+import { downstreamResponseHeaders, upstreamRequestHeaders } from "../../src/server/headers";
 
 describe("upstreamRequestHeaders", () => {
   it("drops cookies, the page's origin, the visitor's IP and Sec- headers", () => {

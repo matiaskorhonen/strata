@@ -1,0 +1,11 @@
+// The Worker's code, against workerd's runtime types and the bindings in
+// wrangler.jsonc, both from `wrangler types` (worker-configuration.d.ts).
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["worker-configuration.d.ts", "src/pages/**/*.ts", "src/server", "tests/integration/worker.ts"],
+  "exclude": []
+}

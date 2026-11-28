@@ -1,0 +1,19 @@
+---
+// The VM's terminal. main.ts does the rest.
+import "@fontsource/monaspace-neon/400-italic.css";
+import "@fontsource/monaspace-neon/700-italic.css";
+import Base from "../../layouts/Base.astro";
+import "../../style.css";
+---
+
+<Base title="Strata VM">
+  <div id="terminal"></div>
+  <!-- Turnstile's widget, if it needs a click, and network notices. -->
+  <aside id="network" hidden aria-live="polite">
+    <div id="turnstile-widget"></div>
+    <p id="network-status"></p>
+  </aside>
+  <script>
+    import "../../main.ts";
+  </script>
+</Base>

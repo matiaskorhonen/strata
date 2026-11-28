@@ -1,8 +1,8 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "dev", "runtimeExecutable": "pnpm", "runtimeArgs": ["exec", "vite", "--port", "5173", "--strictPort"], "port": 5173 },
-    { "name": "worker", "runtimeExecutable": "pnpm", "runtimeArgs": ["exec", "wrangler", "dev", "--port", "8787", "--ip", "127.0.0.1", "--env-file", "tests/e2e/network/open.env", "--persist-to", ".wrangler/e2e-open", "--show-interactive-dev-session=false"], "port": 8787 },
-    { "name": "fixture", "runtimeExecutable": "node", "runtimeArgs": ["tests/e2e/network/fixture-server.mjs", "8790"], "port": 8790 }
+    {"name": "dev", "runtimeExecutable": "pnpm", "runtimeArgs": ["exec", "astro", "dev", "--port", "5173", "--ignore-lock"], "port": 5173},
+    {"name": "worker", "runtimeExecutable": "sh", "runtimeArgs": ["-c", "exec pnpm exec wrangler dev --config dist/server/wrangler.json --port 8787 --ip 127.0.0.1 --env-file \"$PWD/tests/e2e/network/open.env\" --persist-to .wrangler/e2e-open --show-interactive-dev-session=false"], "port": 8787},
+    {"name": "fixture", "runtimeExecutable": "node", "runtimeArgs": ["tests/e2e/network/fixture-server.mjs", "8790"], "port": 8790}
   ]
 }

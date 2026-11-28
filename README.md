@@ -6,8 +6,10 @@ A static web page that boots a 32-bit x86 Debian guest in the browser with
 
 The guest's root filesystem is served lazily over virtio 9p: the page fetches a
 JSON index of the filesystem up front, and individual files only when the guest
-reads them. The production build is static files, plus a small Cloudflare
-Worker that only exists to give the guest an HTTP proxy (see
+reads them. The site is built with [Astro](https://astro.build/): the pages
+are prerendered static files, plus a small Cloudflare Worker (Astro's, through
+[`@astrojs/cloudflare`](https://docs.astro.build/en/guides/integrations-guide/cloudflare/))
+that only exists to give the guest an HTTP proxy (see
 [Networking](#networking)); everything else works without it.
 
 Instead of booting Linux on every page load, the page restores a snapshot of
@@ -47,15 +49,16 @@ which runs, in order:
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
 | `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
 | `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's clock service is listening and answering (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
-| `pnpm build` | Typechecks and runs the Vite production build into `dist/`. |
+| `pnpm build` | Typechecks (see [Type checking](#type-checking)) and runs `astro build`: the prerendered pages, `public/` and the client bundles (in `_astro/`) go to `dist/client/`, and the Worker with its generated `wrangler.json` to `dist/server/`. |
 
 Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a
 build artefact and is not committed.
 
-`dist/` can be served by any static file server, from any path:
+`dist/client/` can be served by any static file server, at the root of a
+host, with networking off:
 
 ```bash
-python3 -m http.server --directory dist 8080
+python3 -m http.server --directory dist/client 8080
 ```
 
 ## Running locally
@@ -66,14 +69,21 @@ After `pnpm fetch:v86` and `pnpm build:image` (or `pnpm build:all`):
 pnpm dev
 ```
 
-The site has two pages. The home page (`index.html`, styled with
-[WebTUI](https://webtui.ironclad.sh/) in `src/home.css` to match the terminal's
-colours and font) describes the project and links to the VM. Its ASCII-art
-header is rendered with figlet at build time: `<pre data-figlet="Text">` in the
-HTML is filled in by a Vite plugin in `vite.config.ts`, which also fills the
-list of Rubies from `rubies/versions.json`. The VM is at `vm/` (`vm/index.html`
-and `src/main.ts`); its assets (`bios/`, `images/`) stay at the site root, and
-`src/main.ts` finds the root from its own module URL.
+which runs `astro dev` on `http://localhost:4321/`: the pages, and the
+`/session` and `/proxy` endpoints in workerd with the bindings from
+`wrangler.jsonc` (networking is off until it has the secrets; see
+[Networking](#networking)).
+
+The site has two pages, in `src/pages/`, sharing the `<head>` in
+`src/layouts/Base.astro`. The home page (`index.astro`, styled with
+[WebTUI](https://webtui.ironclad.sh/) in `src/styles/global.css` to match the
+terminal's colours and font) describes the project and links to the VM. Its
+ASCII-art header is rendered with figlet at build time by
+`src/components/Figlet.astro`, so no figlet ships to the browser;
+`RubyList.astro` lists the Rubies in `rubies/versions.json`, and
+`BootPrompt.astro` is the prompt that Enter runs.
+The VM is at `vm/` (`vm/index.astro`, which loads `src/main.ts`); its assets
+(`bios/`, `images/`) are at the site root.
 
 Open the printed URL and follow the link to `vm/`; the page restores the saved
 state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about
@@ -200,9 +210,10 @@ being unable to reach Cloudflare IPs, and deploys dropping long-lived
 WebSockets. `fetch` needs nothing but HTTP, which is all the guest needs.
 
 **Proxy.** A browser can't `fetch()` arbitrary sites (CORS), so v86 sends
-every request to `/proxy?url=<target>` (its `cors_proxy` option), a Worker on
-the same origin as the page (`worker/`, routed with `run_worker_first` in
-`wrangler.jsonc`; all other paths are served straight from the assets). Same
+every request to `/proxy?url=<target>` (its `cors_proxy` option), an Astro
+endpoint in the site's Worker, on the same origin as the page
+(`src/pages/proxy.ts` and `session.ts`, thin wrappers around the handlers in
+`src/server/`; the assets are served without running the Worker). Same
 origin means no CORS headers or preflights, and the session can be a cookie.
 The proxy:
 
@@ -240,8 +251,8 @@ first 8 characters of its session ID, the method, the target and the status)
 after launch, and turn the allowlist on if anything odd shows up.
 
 **Sessions.** Before booting, the page asks `GET /session` for the Turnstile
-site key. If that fails (Vite's dev server, a plain static server, or a
-Worker without its keys and secrets), networking is off: the guest still has
+site key. If that fails (a plain static server, or a Worker or `astro dev`
+without the keys and secrets), networking is off: the guest still has
 its NIC, which is part of the saved state, but no backend behind it, and the
 page doesn't bring it up. Otherwise the page renders a Turnstile widget in
 managed mode, which stays invisible unless Turnstile wants a click (then it
@@ -306,6 +317,23 @@ openssl rand -base64 32 | pnpm exec wrangler secret put SESSION_SECRET
 Until all three are set, `/session` and `/proxy` answer `503` and the page
 runs with networking off. Changing `SESSION_SECRET` ends every session.
 
+**In development.** `astro dev` (and `astro preview`) read vars and secrets
+from `.dev.vars`, which is ignored by git. To work on networking locally, use
+the e2e tests' settings, Turnstile's always-pass test keys, and start the
+fixture server that `fixture.test` and `other.test` go to:
+
+```bash
+cp tests/e2e/network/open.env .dev.vars
+```
+
+```bash
+node tests/e2e/network/fixture-server.mjs 8790
+```
+
+Then, after restarting `pnpm dev`, `exec 3<>/dev/tcp/fixture.test/80` and an
+HTTP request in the guest reach the fixture through `/proxy`. Delete
+`.dev.vars` to turn networking off again.
+
 ### Typing straight after Enter
 
 While bash's readline is editing a line it turns off the tty's echo, and it
@@ -322,6 +350,20 @@ before the guest has even echoed the command, so the e2e tests wait for
 readline to accept the line before typing more (see `countAcceptedLines` in
 `tests/e2e/terminal.ts`).
 
+## Type checking
+
+```bash
+pnpm typecheck
+```
+
+runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers
+runtime and the bindings in `wrangler.jsonc`; not committed), then `tsc`
+twice: `tsconfig.json` for the browser code, tests and configs, and
+`tsconfig.worker.json` for the endpoints and `src/server/` against the Workers
+runtime, whose globals would clash with the DOM's. `pnpm build` runs it first.
+`.astro` files aren't type checked yet: `astro check` (`@astrojs/check`)
+doesn't support TypeScript 7.
+
 ## Tests
 
 ```bash
@@ -329,17 +371,30 @@ pnpm test
 ```
 
 runs the Vitest unit tests (`tests/unit/`) and the Worker's integration
-tests (`tests/integration/`). `strata-clock.test.ts` runs the guest's
+tests (`tests/integration/`), with the config in `vitest.config.ts`. `strata-clock.test.ts` runs the guest's
 `strata-clock` script on the host, with a temporary directory for `/`, a stub
 `date`, and stubs for `systemctl` and `systemd-networkd-wait-online` that
 hand out a fake lease. The `worker-*`
 tests cover session signing and checking (valid, expired, tampered,
 malformed), the host checks with the allowlist off and on, header stripping
-and redirect handling. `tests/integration/worker.test.ts` runs the Worker
-under `wrangler dev` (its own config, `wrangler.test.jsonc`, without assets
-and with a limit of 10) against a local fixture server, with Turnstile's
-always-pass and always-fail test keys, which call Cloudflare's real
-`siteverify`, so these tests need the internet. (Not under wrangler's
+and redirect handling. `tests/integration/worker.test.ts` runs the
+handlers under `wrangler dev` (with `worker.ts`, a test-only entry that routes
+`/session` and `/proxy` to them, and its own config, `wrangler.test.jsonc`,
+without Astro or assets and with a limit of 10, so it needs no build) against
+a local fixture server, with Turnstile's always-pass and always-fail test
+keys. The fixture server also stands in for `siteverify`
+(`TEST_SITEVERIFY_URL`, a test-only var, and `tests/support/siteverify.ts`,
+which answers as Cloudflare does for the test keys), except in "against
+Cloudflare's siteverify", which checks the always-pass and always-fail keys
+with the real one, so those two tests need the internet.
+`worker-handle-session.test.ts` covers what a real `siteverify` can't be made
+to do, with a stubbed `fetch()`: being unreachable or answering garbage, an
+unexpected hostname, and bad tokens and bodies. After `pnpm build`, it also runs the real Worker
+(`dist/server/wrangler.json`) and checks that Astro passes the proxy's
+responses through untouched (status, including 404 and 304, headers and
+body), doesn't apply its own CSRF check, doesn't redirect `/session` or
+`/proxy`, and serves the 404 page for anything else; without a build, that
+part is skipped. (Not under wrangler's
 `createTestHarness`: its outbound `fetch()` follows redirects even with
 `redirect: "manual"`, so it can't test the checks on each hop.)
 
@@ -351,11 +406,16 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-runs the Playwright end-to-end tests (`tests/e2e/`) against the dev server.
+runs the Playwright end-to-end tests (`tests/e2e/`) against `astro dev`.
 They need the guest image built first, and `pnpm build` too for the
-`network` project (`network.spec.ts`), which runs against `dist/` under
-`wrangler dev`: allowlist off on port 8787 and on at 8788, with Turnstile's
-always-pass keys (`tests/e2e/network/*.env`) and `fixture.test` and
+`network` project (`network.spec.ts`), which runs against the real build,
+`dist/server/wrangler.json`, under `wrangler dev`: allowlist off on port 8787
+and on at 8788, with Turnstile's always-pass keys (`tests/e2e/network/*.env`).
+Those tests stub Turnstile's widget script and block every other request to
+Cloudflare, and the fixture server answers for `siteverify`, so they don't
+depend on Turnstile; one test, tagged `@real-turnstile`, runs the real widget
+and `siteverify` against a third Worker at 8789 (`real-turnstile.env`, which
+needs the internet). `fixture.test` and
 `other.test` sent to a local fixture server (`TEST_UPSTREAM_OVERRIDES`, a
 test-only var: the host checks still see the name the guest used, though the
 fixture sees its own address as `Host`, so the tests tell requests apart by
@@ -387,7 +447,7 @@ see a zone name the guest doesn't know: in `Asia/Dubai` (+04:00) the guest
 should use `Etc/GMT-4`, and in `Asia/Kolkata` (+05:30), UTC.
 
 Set `BASE_URL` to run them against a server that's already running instead of
-starting Vite, such as the Workers runtime locally (see
+starting `astro dev`, such as the Workers runtime locally (see
 [Deployment](#deployment)) or the live site:
 
 ```bash
@@ -436,16 +496,21 @@ uploaded as the `playwright-report` artifact.
 
 The site is deployed to [Cloudflare Workers static
 assets](https://developers.cloudflare.com/workers/static-assets/) as a Worker
-named `strata` (`wrangler.jsonc`): the files in `dist/`, plus the script in
-`worker/`, which only runs for `/session` and `/proxy` (see
-[Networking](#networking)). It lives at
+named `strata` (`wrangler.jsonc`): the files in `dist/client/`, plus Astro's
+Worker in `dist/server/`, which only runs for what isn't an asset: `/session`
+and `/proxy` (see [Networking](#networking)), and the 404 page. It lives at
 <https://strata.matias.workers.dev/>, on the Matias Korhonen Cloudflare
 account. To use a custom domain, add it as a `routes` entry with
 `"custom_domain": true` in `wrangler.jsonc` and update `SITE_URL` (below).
 
 Deploys only happen from CI, never from a laptop: every push to `main` whose
 `check` and `image` jobs pass runs the `deploy` job, which deploys exactly the
-`dist/` that the e2e tests ran against with `wrangler deploy`. Wrangler uploads
+`dist/` that the e2e tests ran against with `wrangler deploy --config
+dist/server/wrangler.json`. That config is the one `astro build` generates from
+`wrangler.jsonc`, so the vars and the rate limit are fixed at build time (to
+build for a [Wrangler
+environment](https://developers.cloudflare.com/workers/wrangler/environments/),
+set `CLOUDFLARE_ENV` for `astro build`, not `--env` for the deploy). Wrangler uploads
 only the files Cloudflare doesn't already have (by content hash), so a deploy
 that doesn't change the image uploads a few small files. The new version goes
 live all at once, so a visitor never gets an `fs.json` or state that points at
@@ -455,12 +520,13 @@ live site (restore from the saved state, the welcome, the clock, `uname -m`).
 
 ### Caching
 
-`public/_headers` (copied into `dist/`, read by Workers at deploy time and not
-served) sets the cache headers:
+`public/_headers` (copied into `dist/client/`, read by Workers at deploy time
+and not served) sets the cache headers for assets, and the Cloudflare adapter
+adds the rule for Astro's bundles. They don't apply to the Worker's responses:
 
 | Path | `Cache-Control` |
 | --- | --- |
-| `images/<guest>/flat/*` (named by content SHA-256) and `assets/*` (hashed by Vite) | `public, max-age=31536000, immutable` |
+| `images/<guest>/flat/*` (named by content SHA-256) and `_astro/*` (hashed by Astro) | `public, max-age=31536000, immutable` |
 | Everything else: `index.html`, `fs.json`, `state.json`, `state.bin.zst`, `bios/*` | Workers' default, `public, max-age=0, must-revalidate`, with an `ETag` |
 
 `src/boot.ts` fetches `fs.json`, `state.json` and the state with
@@ -475,7 +541,7 @@ such as `.DS_Store` out of the deployment.
 ### Limits
 
 Workers static assets allows 20,000 files per version on the free plan
-(100,000 on paid) and 25 MiB per file. `dist/` has about 8,200 files, nearly
+(100,000 on paid) and 25 MiB per file. `dist/client/` has about 8,200 files, nearly
 all in `flat/`, and its largest file is the 17 MiB saved state. Each Ruby only
 adds the files that differ from what's already in the store, so the file
 count grows slowly, but a much larger guest
@@ -494,14 +560,23 @@ pnpm build
 ```
 
 ```bash
-pnpm preview:worker
+pnpm preview
 ```
 
-serves `dist/` with `wrangler dev` on `http://localhost:8787/`, with the same
-asset handling and `_headers` rules as production, and the Worker. For
-networking, give it Turnstile's test keys, e.g. with
-`pnpm preview:worker --env-file tests/e2e/network/open.env` (whose
-`TEST_UPSTREAM_OVERRIDES` only affects `fixture.test` and `other.test`).
+runs the build with `astro preview`, in workerd, on `http://localhost:4321/`,
+with the same asset handling and `_headers` rules as production, and the
+Worker. It takes vars and secrets from `.dev.vars`, like `astro dev`. To give
+the build other settings, run it with `wrangler dev` instead, e.g. with
+Turnstile's test keys as the e2e tests do:
+
+```bash
+pnpm exec wrangler dev --config dist/server/wrangler.json --env-file "$PWD/tests/e2e/network/open.env"
+```
+
+The env file's path must be absolute: wrangler reads a relative one from
+`dist/server/` and ignores it without a word if it isn't there. Its
+`TEST_UPSTREAM_OVERRIDES` only affects `fixture.test` and `other.test`; start
+`node tests/e2e/network/fixture-server.mjs 8790` for those.
 
 ### Credentials
 
@@ -597,9 +672,14 @@ rubies/patches/<version>/  Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state and Ruby build scripts
 .github/workflows/ci.yml   CI: unit tests, image build, e2e tests and deployment
 images/debian/network/     systemd-networkd config for the guest's NIC, brought up on "net up"
-worker/                    The Worker: /session (Turnstile) and /proxy (the guest's HTTP proxy)
-wrangler.jsonc             Cloudflare Workers config (dist/ as assets, worker/ for /session and /proxy)
+astro.config.mjs           Astro config: the Cloudflare adapter, and the Vite settings for v86
+wrangler.jsonc             Cloudflare Workers config (vars, the rate limit; astro build generates the deployable one)
 public/_headers            Cache headers for Workers static assets
+src/pages/                 The home page, vm/, the 404 page, and the /session and /proxy endpoints
+src/layouts/Base.astro     The <head> both pages share
+src/components/            Figlet art, the list of Rubies and the boot prompt on the home page
+src/styles/global.css      The home page's WebTUI layers and imports, colours and layout
+src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.mjs
 src/state.ts               Saved-state manifest check
@@ -628,7 +708,8 @@ v86.lock.json              Pinned v86 commit and checksums of fetched files
 | Ruby 1.0-961225 tarball | `ruby-1.0-961225.tar.gz` from `cache.ruby-lang.org/pub/ruby/1.0/`, SHA-256 `8d8f0775744c1da45601f53a3c3c296b374a7cb41c15ee1dde92110a64ec01d9` |
 | Python for image tools | `python:3.14-slim@sha256:22eafb370920ad8b429e0aec3fff433e0669968519f5d60469d83729c138b28b` |
 | Node.js / pnpm | 24.21.0 / 12.4.1 |
-| Vite / Vitest / Playwright / TypeScript | 8.3.8 / 5.1.2 / 1.65.1 / 7.0.2 |
+| Astro / `@astrojs/cloudflare` | 7.4.13 / 14.4.9 |
+| Vitest / Playwright / TypeScript | 5.1.2 / 1.65.1 / 7.0.2 |
 
 To update v86, bump the npm version, set `commit` in `v86.lock.json` to the
 commit in the package's version string (`npm view v86 version`), and update the

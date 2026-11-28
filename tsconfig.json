@@ -1,4 +1,10 @@
+// The browser code, the tests and the configs. The endpoints in src/pages/
+// run in workerd and are checked by tsconfig.worker.json instead, whose
+// runtime types (from `wrangler types`) would clash with the DOM's.
+// `.astro` files aren't type checked: @astrojs/check doesn't support
+// TypeScript 7 yet.
 {
+  "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -7,11 +13,13 @@
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "allowJs": false,
     "skipLibCheck": true,
     "isolatedModules": true,
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
-    "types": ["vite/client", "node"]
+    "types": ["astro/client", "node"]
   },
-  "include": ["src", "tests", "worker", "*.ts"]
+  "include": [".astro/types.d.ts", "src", "tests", "*.ts"],
+  "exclude": ["dist", "worker-configuration.d.ts", "src/pages/**/*.ts", "tests/integration/worker.ts"]
 }

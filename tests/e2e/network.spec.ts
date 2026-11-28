@@ -2,7 +2,9 @@
 // Turnstile's always-pass keys (see the "network" project in
 // playwright.config.ts). fixture.test and other.test both reach
 // tests/e2e/network/fixture-server.mjs, which answers
-// "strata fixture: <method> <path>".
+// "strata fixture: <method> <path>". Every test but the one tagged
+// @real-turnstile stubs Turnstile's widget and blocks Cloudflare, and the
+// fixture server stands in for siteverify, so they don't depend on Turnstile.
 import { expect, type Page, test } from "@playwright/test";
 import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.mjs";
 import {
@@ -18,8 +20,42 @@ import {
 } from "./terminal";
 
 const ALLOWLIST_ON = "http://localhost:8788/";
+/** The Worker that checks tokens with Cloudflare's real siteverify (real-turnstile.env). */
+const REAL_TURNSTILE = "http://localhost:8789/";
 
 test.skip(!!process.env.BASE_URL, "needs the local Worker and fixture server");
+
+/**
+ * Turnstile's api.js, stubbed: render() and reset() hand the page a token
+ * at once, as an invisible managed challenge would, and the fixture's fake
+ * siteverify accepts it. src/network.ts uses render() and reset().
+ */
+const TURNSTILE_STUB = `(() => {
+  const widgets = new Map();
+  let next = 0;
+  const solve = (id) => setTimeout(() => widgets.get(id)?.callback?.("strata-e2e-token"), 0);
+  window.turnstile = {
+    strataStub: true,
+    render(container, options) {
+      const id = "strata-stub-" + next++;
+      widgets.set(id, options);
+      solve(id);
+      return id;
+    },
+    reset: solve,
+    remove: (id) => widgets.delete(id),
+    getResponse: () => "strata-e2e-token",
+  };
+})();`;
+
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.tags.includes("@real-turnstile")) return;
+  // Nothing reaches Cloudflare; the stub stands in for the widget's script.
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.abort("blockedbyclient"));
+  await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: TURNSTILE_STUB }),
+  );
+});
 
 /** Loads the VM page and waits for the prompt and for the guest to have an address. */
 async function bootWithNetwork(page: Page, base?: string) {
@@ -51,8 +87,20 @@ async function runExpecting(page: Page, command: string, expected: string | RegE
 const bashGet = (host: string, path: string) =>
   `exec 3<>/dev/tcp/${host}/80; printf 'GET ${path} HTTP/1.0\\r\\nHost: ${host}\\r\\n\\r\\n' >&3; cat <&3`;
 
+test("with Turnstile's real widget and siteverify, the guest gets an address", { tag: "@real-turnstile" }, async ({ page }) => {
+  const turnstileScripts: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().startsWith("https://challenges.cloudflare.com/turnstile/")) turnstileScripts.push(req.url());
+  });
+  await bootWithNetwork(page, REAL_TURNSTILE);
+  expect(turnstileScripts.length).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as any).turnstile?.strataStub)).toBeUndefined();
+  await runExpecting(page, bashGet("fixture.test", "/real-turnstile"), "strata fixture: GET /real-turnstile");
+});
+
 test("after a restore, the guest gets an address and fetches the fixture", async ({ page }) => {
   await bootWithNetwork(page);
+  expect(await page.evaluate(() => (window as any).turnstile?.strataStub)).toBe(true);
   expect(await bootMode(page)).toBe("state");
   expect(await screenText(page)).toContain("The network does plain HTTP only");
   await runExpecting(page, bashGet("fixture.test", "/restored"), "strata fixture: GET /restored");

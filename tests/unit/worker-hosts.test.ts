@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkTarget, type HostPolicy, parseAllowedHosts } from "../../worker/hosts";
+import { checkTarget, type HostPolicy, parseAllowedHosts } from "../../src/server/hosts";
 
 const OWN = "strata.example.workers.dev";
 const open: HostPolicy = { ownHostname: OWN, allowedHosts: parseAllowedHosts(undefined) };
