@@ -1,4 +1,4 @@
-// Helpers for the historic Rubies in rubies/versions.json that the page needs
+// Helpers for the historic Rubies in rubies/versions.toml that the page needs
 // as well as the build scripts. No imports, so scripts/rubies.ts (under
 // Node) and the page can both use it.
 

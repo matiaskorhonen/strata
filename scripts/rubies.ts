@@ -1,11 +1,13 @@
-// Reads and validates rubies/versions.json, the one place a historic Ruby is
+// Reads and validates rubies/versions.toml, the one place a historic Ruby is
 // described: where its tarball comes from, which sample/test.rb cases are
-// known to fail, and the version-specific data the smoke tests
-// (scripts/test-ruby.mjs) and the browser tests (tests/e2e/ruby.spec.ts) run.
-// The types come from the schema below.
-import { readFileSync } from "node:fs";
+// known to fail, the version-specific data the smoke tests
+// (scripts/test-ruby.mjs) and the browser tests (tests/e2e/ruby.spec.ts) run,
+// notes on the version, and what each patch in rubies/patches/<version>/ is
+// for. The types come from the schema below.
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse, TomlDate } from "smol-toml";
 import * as v from "valibot";
 import { rubyCommand, shellQuote } from "../src/rubies.ts";
 
@@ -13,7 +15,8 @@ import { rubyCommand, shellQuote } from "../src/rubies.ts";
 export { rubyCommand, shellQuote };
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const versionsFile = join(root, "rubies", "versions.json");
+export const versionsFile = join(root, "rubies", "versions.toml");
+export const patchesDir = join(root, "rubies", "patches");
 
 // Versions name Docker tags (strata/ruby-<v>), paths and commands (ruby-<v>).
 const VERSION = /^[0-9a-z][0-9a-z._-]*$/;
@@ -42,14 +45,39 @@ const text = v.pipe(v.string("expected a non-empty string"), v.nonEmpty("expecte
 // Arrays of strings are reported as a whole (`.args`, not `.args[0]`).
 const strings = v.custom<string[]>(isStrings, "expected an array of strings");
 
-const DATE = "expected a release date, YYYY-MM-DD";
-// A real calendar date, so 1995-02-30 is rejected as well as 1995-13-01.
+/**
+ * GitHub-flavoured Markdown, for `notes` and a patch's `why`. Whatever renders
+ * it adds the heading (`## Ruby <version>`), so it has no level 1 or 2
+ * headings of its own (outside code blocks).
+ */
+const MARKDOWN_HEADING = "expected no # or ## headings (the renderer adds the heading; start subsections at ###)";
+const markdown = v.pipe(
+  text,
+  v.check((s) => !/^ {0,3}#{1,2}(\s|$)/m.test(s.replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1/gm, "")), MARKDOWN_HEADING),
+);
+
+const DATE = "expected a release date, a TOML date such as 1995-12-21";
+// A TOML local date, passed on as the YYYY-MM-DD string the page and the
+// welcome show, and checked as one, so 1995-02-30 is rejected as well as
+// 1995-13-01.
 const date = v.pipe(
-  v.string(DATE),
+  v.custom<TomlDate>((x) => x instanceof TomlDate && x.isDate(), DATE),
+  v.transform((d) => d.toISOString()),
   v.check((s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s, DATE),
 );
 
 const STATUS = "expected an exit status, 0 to 255";
+
+const SCRIPT = "expected a script of non-empty lines";
+/**
+ * A multi-line string, split into lines (without the final newline) so the
+ * e2e tests can type it line by line.
+ */
+const script = v.pipe(
+  v.string(SCRIPT),
+  v.transform((s) => s.replace(/\n$/, "").split("\n")),
+  v.check((lines) => lines.every((line) => line.length > 0), SCRIPT),
+);
 
 const SampleCheck = object({
   /** A file in the release's sample/ directory, run from that directory. */
@@ -63,13 +91,7 @@ const RubyChecks = object({
   /** Run with `ruby-<v> -e`; `output` is the exact output expected. */
   oneLiner: object({ code: text, output: text }),
   /** Lines typed on stdin, ended with Ctrl-D; `output` is the first line printed. */
-  stdin: object({
-    script: v.custom<string[]>(
-      (x) => isStrings(x) && x.length > 0 && x.every((line) => line.length > 0),
-      "expected a non-empty array of non-empty lines",
-    ),
-    output: text,
-  }),
+  stdin: object({ script, output: text }),
   /** Code for `-e` that never finishes, for the Ctrl-C test. */
   busyLoop: text,
   /**
@@ -93,7 +115,40 @@ const RubyChecks = object({
   samples: v.array(SampleCheck, "expected an array"),
 });
 
+const PATCH_FILE = "expected a file name like 0001-name.patch";
+const UPSTREAM = "expected an all-ruby patch name, or an array of them";
+
+const Patch = object({
+  /** The file name in rubies/patches/<version>/. */
+  file: v.pipe(v.string(PATCH_FILE), v.regex(/^\d+-[^/]+\.patch$/, PATCH_FILE)),
+  /**
+   * Markdown explaining the patch. Required unless `sameAs` is set, in which
+   * case it holds only what differs.
+   */
+  why: v.optional(markdown),
+  /** The version whose patch of the same name (after the number) this one repeats. */
+  sameAs: v.optional(text),
+  /** The all-ruby patch (or patches) this one corresponds to. */
+  upstream: v.optional(
+    v.custom<string | string[]>(
+      (x) => (typeof x === "string" && x.length > 0) || (isStrings(x) && x.length > 0 && x.every((s) => s.length > 0)),
+      UPSTREAM,
+    ),
+  ),
+  /**
+   * Markdown: how all-ruby handles this, with or without a patch of its own
+   * ("FreeBSD only.", "all-ruby renames them in its Rakefile."). With neither
+   * this nor `upstream`, the patch isn't in all-ruby.
+   */
+  upstreamNote: v.optional(markdown),
+});
+
 const RubyEntry = object({
+  /** Names the Docker tag and the ruby-<version> command. */
+  version: v.pipe(
+    v.string(`expected a version matching ${VERSION} (it names Docker tags and commands)`),
+    v.regex(VERSION, `expected a version matching ${VERSION} (it names Docker tags and commands)`),
+  ),
   /** Release date, YYYY-MM-DD, shown in the page's welcome. */
   released: date,
   url: text,
@@ -105,42 +160,137 @@ const RubyEntry = object({
    * prints its arguments), so test:ruby doesn't run it.
    */
   testSuite: v.optional(v.boolean("expected a boolean")),
+  /** Markdown: what's odd about the version, and what isn't patched and why. */
+  notes: markdown,
   checks: RubyChecks,
+  /** The series in rubies/patches/<version>/, one entry per file, in order. */
+  patches: v.optional(v.array(Patch, "expected an array"), []),
 });
 
-const Versions = v.record(
-  v.pipe(v.string(), v.regex(VERSION, `version must match ${VERSION} (it names Docker tags and commands)`)),
-  RubyEntry,
-);
+const Versions = object({ ruby: v.array(RubyEntry, "expected an array of [[ruby]] tables") });
 
 export type SampleCheck = v.InferOutput<typeof SampleCheck>;
 export type RubyChecks = v.InferOutput<typeof RubyChecks>;
-export type RubyVersion = { version: string } & v.InferOutput<typeof RubyEntry>;
+export type RubyPatch = v.InferOutput<typeof Patch>;
+export type RubyVersion = v.InferOutput<typeof RubyEntry>;
 
-/** Where an issue is, as `"1.8.7".checks.samples[0].output`. */
-function where(issue: v.BaseIssue<unknown>): string {
-  const [first, ...rest] = issue.path ?? [];
-  return JSON.stringify(first?.key) + rest.map((p) => (typeof p.key === "number" ? `[${p.key}]` : `.${p.key}`)).join("");
+/** The *.patch files in rubies/patches/<version>/, in the order the Dockerfile applies them. */
+export function patchFiles(version: string, dir = patchesDir): string[] {
+  try {
+    return readdirSync(join(dir, version))
+      .filter((f) => f.endsWith(".patch"))
+      .sort();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+}
+
+/** A patch's name without its number, which `sameAs` matches on. */
+const patchName = (file: string) => file.replace(/^\d+-/, "");
+
+/** Where something is, as `"1.8.7".checks.samples[0].output`, naming the entry by its version. */
+function where(data: unknown, path: Path): string {
+  const format = (keys: Path) => keys.map((k) => (typeof k === "number" ? `[${k}]` : `.${k}`)).join("");
+  const [first, index, ...rest] = path;
+  if (first === undefined) return "(top level)";
+  if (first !== "ruby" || typeof index !== "number") return format(path).slice(1);
+  const ruby = isPlainObject(data) && Array.isArray(data.ruby) ? data.ruby[index] : undefined;
+  const version = isPlainObject(ruby) && typeof ruby.version === "string" ? ruby.version : undefined;
+  return (version === undefined ? `ruby[${index}]` : JSON.stringify(version)) + format(rest);
+}
+
+type Path = (string | number)[];
+
+/** What the checks across entries find: duplicates, and patches against their directory and each other. */
+function crossCheck(entries: RubyVersion[], listPatches: (version: string) => string[]): [Path, string][] {
+  const problems: [Path, string][] = [];
+  const seen = new Set<string>();
+  /** The patch `sameAs` points to, or why it points nowhere. */
+  const sameAsTarget = (version: string, patch: RubyPatch): { version: string; patch: RubyPatch } | string => {
+    const target = entries.find((e) => e.version === patch.sameAs);
+    if (patch.sameAs === version) return "names its own version";
+    if (!target) return `no version ${JSON.stringify(patch.sameAs)}`;
+    const name = patchName(patch.file);
+    const found = target.patches.find((p) => patchName(p.file) === name);
+    return found ? { version: target.version, patch: found } : `${JSON.stringify(target.version)} has no patch named <n>-${name}`;
+  };
+  entries.forEach(({ version, patches }, i) => {
+    if (seen.has(version)) problems.push([["ruby", i, "version"], `duplicate version ${JSON.stringify(version)}`]);
+    seen.add(version);
+
+    const files = patches.map((p) => p.file);
+    const expected = listPatches(version);
+    if (files.join("\n") !== expected.join("\n")) {
+      problems.push([
+        ["ruby", i, "patches"],
+        `expected one entry per file in rubies/patches/${version}/, in order: ${expected.join(", ") || "(none)"}`,
+      ]);
+    }
+
+    patches.forEach((patch, j) => {
+      if (patch.why === undefined && patch.sameAs === undefined) {
+        problems.push([["ruby", i, "patches", j, "why"], "expected a non-empty string (required unless sameAs is set)"]);
+      }
+      if (patch.sameAs === undefined) return;
+      const target = sameAsTarget(version, patch);
+      if (typeof target === "string") {
+        problems.push([["ruby", i, "patches", j, "sameAs"], target]);
+        return;
+      }
+      // Follow the chain (1.2.6's is the same as 1.0's, which is the same as
+      // 0.95's) to check it ends. A broken link further on is reported on
+      // the patch that has it.
+      const chain = [`${version}/${patchName(patch.file)}`];
+      for (let next: typeof target | string = target; typeof next !== "string"; ) {
+        const key = `${next.version}/${patchName(next.patch.file)}`;
+        if (chain.includes(key)) {
+          problems.push([["ruby", i, "patches", j, "sameAs"], `goes round in a circle: ${[...chain, key].join(" -> ")}`]);
+          return;
+        }
+        chain.push(key);
+        if (next.patch.sameAs === undefined) return;
+        next = sameAsTarget(next.version, next.patch);
+      }
+    });
+  });
+  return problems;
+}
+
+export interface ParseOptions {
+  /** The patch files a version has; rubies/patches/<version>/ by default. */
+  listPatches?: (version: string) => string[];
 }
 
 /**
- * Checks parsed versions.json data and returns it as an array of entries, in
- * file order. Throws one error listing every problem found.
+ * Checks parsed versions.toml data and returns its entries, in file order,
+ * with `released` as YYYY-MM-DD and `checks.stdin.script` as lines. Throws
+ * one error listing every problem found.
  */
-export function parseVersions(data: unknown): RubyVersion[] {
-  if (!isPlainObject(data)) throw new Error("rubies/versions.json: expected an object keyed by version");
+export function parseVersions(data: unknown, { listPatches = (version) => patchFiles(version) }: ParseOptions = {}): RubyVersion[] {
+  const invalid = (problems: string[]) => new Error(`Invalid rubies/versions.toml:\n  ${problems.join("\n  ")}`);
   const result = v.safeParse(Versions, data);
-  const invalid = (problems: string[]) => new Error(`Invalid rubies/versions.json:\n  ${problems.join("\n  ")}`);
-  // One value can fail several checks with the same message (an exit status of 1.5 fails two).
-  if (!result.success) throw invalid([...new Set(result.issues.map((issue) => `${where(issue)}: ${issue.message}`))]);
-  const entries = Object.entries(result.output).map(([version, entry]) => ({ version, ...entry }));
+  if (!result.success) {
+    // One value can fail several checks with the same message (an exit status of 1.5 fails two).
+    const problems = result.issues.map((issue) => `${where(data, (issue.path ?? []).map((p) => p.key as string | number))}: ${issue.message}`);
+    throw invalid([...new Set(problems)]);
+  }
+  const entries = result.output.ruby;
   if (!entries.length) throw invalid(["no versions"]);
+  const problems = crossCheck(entries, listPatches);
+  if (problems.length) throw invalid(problems.map(([path, message]) => `${where(data, path)}: ${message}`));
   return entries;
 }
 
-/** Every version in rubies/versions.json, validated. */
-export function loadVersions(file = versionsFile): RubyVersion[] {
-  return parseVersions(JSON.parse(readFileSync(file, "utf8")));
+/** Every version in rubies/versions.toml, validated. */
+export function loadVersions(file = versionsFile, options?: ParseOptions): RubyVersion[] {
+  let data: unknown;
+  try {
+    data = parse(readFileSync(file, "utf8"));
+  } catch (err) {
+    throw new Error(`${file}: ${(err as Error).message}`, { cause: err });
+  }
+  return parseVersions(data, options);
 }
 
 /**

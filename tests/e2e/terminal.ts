@@ -97,7 +97,7 @@ export async function expectGuestZone(page: Page) {
   expect(local, `guest Unix time ${seconds}`).toBe(want);
 }
 
-/** Checks the welcome above the prompt names every Ruby in rubies/versions.json. */
+/** Checks the welcome above the prompt names every Ruby in rubies/versions.toml. */
 export async function expectWelcome(page: Page) {
   const text = (await screenLines(page)).join("\n");
   for (const { version, released } of loadVersions()) {

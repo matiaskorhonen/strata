@@ -31,7 +31,7 @@ which runs, in order:
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Installs the npm dependencies at the versions in `pnpm-lock.yaml`. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
-| `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
+| `pnpm build:image` | Builds every Ruby in `rubies/versions.toml` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
 | `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's control service is listening and answering (see [The control service](docs/control-service.md)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`), failing if it's over Workers' 25 MiB limit per static asset (see [Limits](#limits)). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks (see [Type checking](#type-checking)) and runs `astro build`: the prerendered pages, `public/` and the client bundles (in `_astro/`) go to `dist/client/`, and the Worker with its generated `wrangler.json` to `dist/server/`. |
 
@@ -188,7 +188,7 @@ pnpm test:ruby
 
 builds and smoke tests each one in its container. Pass a version (`pnpm test:ruby 0.95`) to build or test just that one.
 
-How to add a version, the build settings every version shares, what each one adds to the guest, and notes on each version's patches and bugs are in [rubies/README.md](rubies/README.md).
+How to add a version, the build settings every version shares and what each one adds to the guest are in [rubies/README.md](rubies/README.md); notes on each version and what its patches are for are in its entry in [rubies/versions.toml](rubies/versions.toml).
 
 ## Layout
 
@@ -200,8 +200,8 @@ images/debian/network/     systemd-networkd config for the guest's NIC, brought 
 images/debian/sysctl/      Guest sysctls: the soft-lockup detector is off (false alarms after a tab has been in the background)
 images/debian/root.bashrc  root's shell settings in the guest
 rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
-rubies/versions.json       Pinned Ruby tarballs, known test failures and per-version test data
-rubies/README.md           Adding a Ruby, shared build settings, and notes on each version
+rubies/versions.toml       Pinned Ruby tarballs, test data, notes and patch descriptions
+rubies/README.md           Adding a Ruby, the versions.toml fields, shared build settings, and sizes
 rubies/patches/<version>/  Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state, Ruby and icon build scripts
 icons/                     The maskable icon's source (the main one is public/icon.svg), for scripts/build-icons.sh
@@ -238,7 +238,7 @@ Besides the lock file, a few things are pinned exactly:
 
 - **v86:** an exact version in `package.json`, because the saved state and `v86.lock.json` depend on it. The lock file pins the commit the npm package was built from and the checksums of the BIOS images and image tools fetched from it.
 - **`ghostty-web` and `@webtui/css`:** exact versions, since they're pre-1.0.
-- **Ruby tarballs:** by SHA-256 in `rubies/versions.json`.
+- **Ruby tarballs:** by SHA-256 in `rubies/versions.toml`.
 - **Docker base images:** by digest, in `images/debian/Dockerfile` and `rubies/Dockerfile`, and the Python image for the v86 tools in `scripts/build-image.mjs`.
 
 The guest kernel isn't pinned: it's whatever `linux-image-686` bookworm has at build time.

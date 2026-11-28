@@ -4,10 +4,10 @@
 //   docker build --platform linux/386 -f rubies/Dockerfile
 //       --tag strata/ruby-<version> rubies/   (series in rubies/patches/<version>/)
 //
-// The tarball URL and SHA-256 come from rubies/versions.json. The image has
+// The tarball URL and SHA-256 come from rubies/versions.toml. The image has
 // Ruby in /opt/ruby/<version>/ and a ruby-<version> symlink on the PATH.
 //
-// With no argument, builds every version in rubies/versions.json.
+// With no argument, builds every version in rubies/versions.toml.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,7 +40,7 @@ export function buildRuby({ version, url, sha256 }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.length > 3) {
-    console.error("usage: build-ruby.mjs [version]   (a key in rubies/versions.json; default: all)");
+    console.error("usage: build-ruby.mjs [version]   (a version in rubies/versions.toml; default: all)");
     process.exit(2);
   }
   for (const entry of selectVersions(loadVersions(), process.argv[2])) buildRuby(entry);

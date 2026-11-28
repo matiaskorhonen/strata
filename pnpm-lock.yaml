@@ -181,6 +181,9 @@ importers:
       ghostty-web:
         specifier: 0.4.0
         version: 0.4.0
+      smol-toml:
+        specifier: ^1.9.1
+        version: 1.9.1
       v86:
         specifier: 0.5.476
         version: 0.5.476

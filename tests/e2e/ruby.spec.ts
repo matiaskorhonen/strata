@@ -10,7 +10,7 @@ import {
   waitForPromptLine,
 } from "./terminal";
 
-// The same four tests for every version in rubies/versions.json, with the
+// The same four tests for every version in rubies/versions.toml, with the
 // code and expected output from its "checks". Load the page once and run every
 // test against the same shell, starting from the saved state, where no Ruby
 // has been read from the 9p store yet.

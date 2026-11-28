@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Build a guest image for v86 and convert it to a lazily loaded 9p store:
 //
-//   build-ruby.mjs <v>, docker cp      build/rubies/  (every rubies/versions.json entry)
+//   build-ruby.mjs <v>, docker cp      build/rubies/  (every rubies/versions.toml entry)
 //   docker build --platform linux/386  images/<name>/  (--build-context rubies=build/rubies)
 //   docker export                      build/images/<name>/export.tar
 //   filter-rootfs.py                   build/images/<name>/rootfs.tar
