@@ -75,6 +75,11 @@ export function v86MachineOptions<Disk extends { size: number }>(guest: GuestCon
     // networkOptions()); the state builder has the NIC but no backend. Keep
     // the MAC the state was saved with: the guest doesn't notice a new one
     // after a restore, and fetch-backend guests can't see each other anyway.
+    // (The other backends were wsproxy, which needs raw Ethernet and a TAP
+    // device on a server, and wisp, which on Workers runs into the cap on
+    // outbound connections per invocation, connect() being unable to reach
+    // Cloudflare IPs, and deploys dropping long-lived WebSockets. The guest
+    // only needs HTTP, which is all fetch gives it.)
     net_device: { type: "virtio" as const },
     preserve_mac_from_state_image: true,
     disable_keyboard: true,

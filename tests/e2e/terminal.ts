@@ -112,6 +112,13 @@ export async function expectWelcome(page: Page) {
  * it back on when the line is accepted, just after it switches bracketed paste
  * off (`ESC [?2004l`), so a count that has gone up means keystrokes sent from
  * then on are echoed.
+ *
+ * A person never types fast enough to notice: in Chromium on an Apple Silicon
+ * Mac, from the saved state, echo is back 2.5 to 4 ms after Enter (measured by
+ * sending a keystroke on every event-loop turn), as quickly for the first
+ * `ruby-0.95` as for `cat`, so only a keystroke sent in the same task as the
+ * Enter is lost. Playwright sends a whole line and a Ctrl-D in about 10 ms, so
+ * the tests wait for this count before typing more.
  */
 export async function countAcceptedLines(page: Page) {
   await page.evaluate(() => {
