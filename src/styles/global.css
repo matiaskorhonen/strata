@@ -69,6 +69,17 @@ section h2 {
   color: var(--foreground0);
 }
 
+section p + p {
+  margin-top: 1lh;
+}
+
+/* Inline code in prose reads as plain terminal text, not a chip. */
+section p code {
+  background: none;
+  padding: 0;
+  color: var(--foreground0);
+}
+
 a {
   color: var(--bright-blue);
 }

@@ -16,11 +16,15 @@ import "../styles/global.css";
     <section box-="round" shear-="top" aria-labelledby="about">
       <h2 id="about">about</h2>
       <p>
-        Strata boots a Debian guest in <a href="https://github.com/copy/v86">v86</a>, an x86 emulator
-        compiled to WebAssembly, and puts its serial console in a
-        <a href="https://github.com/coder/ghostty-web">ghostty-web</a> terminal. You're logged in as
-        <strong>root</strong>. The emulator runs entirely in your browser: the page restores a
-        snapshot saved at the shell prompt and fetches the guest's files only as the guest reads them.
+        Strata runs Ruby's earliest releases in your browser, with nothing to install. Each one is
+        built from its original source and waits at a <strong>root</strong> shell, with the sample
+        scripts it shipped with in <code>~/samples/</code>.
+      </p>
+      <p>
+        Under the hood is a small Debian guest in <a href="https://github.com/copy/v86">v86</a>, an x86
+        emulator compiled to WebAssembly, shown in a
+        <a href="https://github.com/coder/ghostty-web">ghostty-web</a> terminal. The page restores a
+        snapshot saved at the shell prompt and fetches each Ruby only when you first run it.
       </p>
     </section>
 
