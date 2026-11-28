@@ -60,6 +60,22 @@ export function checkStateManifest(manifest: unknown, expected: StateExpectation
 }
 
 /**
+ * The largest file Cloudflare Workers will serve as a static asset: 25 MiB
+ * per file, on every plan
+ * (https://developers.cloudflare.com/workers/platform/limits/#static-assets).
+ * `wrangler deploy` refuses a larger one, so `scripts/build-state.mjs` fails
+ * rather than write a state that can't be deployed.
+ */
+export const MAX_ASSET_BYTES = 25 * 1024 * 1024;
+
+/** Undefined if a compressed state of `bytes` can be deployed, or why not. */
+export function stateSizeProblem(bytes: number): string | undefined {
+  if (bytes <= MAX_ASSET_BYTES) return undefined;
+  const mib = (n: number) => `${(n / 2 ** 20).toFixed(1)} MiB`;
+  return `state.bin.zst is ${mib(bytes)} (${bytes} bytes), over Cloudflare Workers' ${mib(MAX_ASSET_BYTES)} limit per static asset`;
+}
+
+/**
  * Checks the downloaded `state.bin.zst` against its manifest. v86 can't
  * recover from a bad state once it starts restoring it, so the page checks
  * first and cold boots on any mismatch.

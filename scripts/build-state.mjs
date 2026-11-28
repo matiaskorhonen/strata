@@ -25,7 +25,7 @@ import {
   syncClock,
   v86MachineOptions,
 } from "../src/guest.ts";
-import { STATE_MANIFEST_VERSION, sha256Hex } from "../src/state.ts";
+import { STATE_MANIFEST_VERSION, sha256Hex, stateSizeProblem } from "../src/state.ts";
 
 const BOOT_TIMEOUT_MS = 15 * 60_000;
 // Let the guest go idle after the last command before snapshotting it.
@@ -233,6 +233,14 @@ const compressed = await promisify(zstdCompress)(raw, {
     [constants.ZSTD_c_checksumFlag]: 1,
   },
 });
+// Cloudflare won't deploy a static asset over 25 MiB. Fail here, with no state
+// written (the old one was removed above), rather than at deploy time.
+const tooBig = stateSizeProblem(compressed.length);
+if (tooBig) {
+  console.error(`${tooBig}. Make the saved guest smaller (less in its page cache when it's saved), or split the file.`);
+  process.exit(1);
+}
+
 // The state goes first: the page only looks for it when the manifest exists.
 await writeFile(statePath, compressed);
 await writeFile(

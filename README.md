@@ -52,7 +52,7 @@ which runs, in order:
 | `pnpm install --frozen-lockfile` | Installs the pinned npm dependencies. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
 | `pnpm build:image` | Builds every Ruby in `rubies/versions.json` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
-| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's control service is listening and answering (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`). Takes about a minute; set `VERBOSE=1` to watch the console. |
+| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's control service is listening and answering (see [The guest's clock](#the-guests-clock)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`), failing if it's over Workers' 25 MiB limit per static asset (see [Limits](#limits)). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks (see [Type checking](#type-checking)) and runs `astro build`: the prerendered pages, `public/` and the client bundles (in `_astro/`) go to `dist/client/`, and the Worker with its generated `wrangler.json` to `dist/server/`. |
 
 Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a
@@ -707,10 +707,12 @@ such as `.DS_Store` out of the deployment.
 
 Workers static assets allows 20,000 files per version on the free plan
 (100,000 on paid) and 25 MiB per file. `dist/client/` has about 8,200 files, nearly
-all in `flat/`, and its largest file is the 17 MiB saved state. Each Ruby only
+all in `flat/`, and its largest file is the 20 MiB saved state. Each Ruby only
 adds the files that differ from what's already in the store, so the file
 count grows slowly, but a much larger guest
-image or a state over 25 MiB would need the store moved to R2.
+image would need the store moved to R2. `pnpm build:state` fails if the
+compressed state comes out over 25 MiB (`MAX_ASSET_BYTES` in `src/state.ts`),
+rather than leave it for `wrangler deploy` to refuse.
 
 A deploy replaces the whole set of files, so a `flat/` file that a new image no
 longer contains is gone as soon as the deploy is live. A page loaded just

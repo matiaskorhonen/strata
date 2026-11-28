@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkStateFile, checkStateManifest, sha256Hex, type StateExpectation, type StateManifest } from "../../src/state";
+import { checkStateFile, checkStateManifest, MAX_ASSET_BYTES, sha256Hex, stateSizeProblem, type StateExpectation, type StateManifest } from "../../src/state";
 
 const expected: StateExpectation = {
   fsJsonSha256: "a".repeat(64),
@@ -92,6 +92,20 @@ describe("sha256Hex", () => {
   it("returns the lowercase hex digest", async () => {
     expect(await sha256Hex(new TextEncoder().encode("abc"))).toBe(
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    );
+  });
+});
+
+describe("stateSizeProblem", () => {
+  it("allows a state up to Cloudflare's 25 MiB per-asset limit", () => {
+    expect(MAX_ASSET_BYTES).toBe(26_214_400);
+    expect(stateSizeProblem(20_681_430)).toBeUndefined();
+    expect(stateSizeProblem(MAX_ASSET_BYTES)).toBeUndefined();
+  });
+
+  it("refuses one a byte over", () => {
+    expect(stateSizeProblem(MAX_ASSET_BYTES + 1)).toBe(
+      "state.bin.zst is 25.0 MiB (26214401 bytes), over Cloudflare Workers' 25.0 MiB limit per static asset",
     );
   });
 });
