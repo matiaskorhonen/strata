@@ -16,6 +16,7 @@ import { constants, zstdCompress } from "node:zlib";
 import { promisify } from "node:util";
 import { V86 } from "v86";
 import { DISK_MOUNT, GuestDisk } from "../src/disk.ts";
+import { attachFileChannel, plainConsolePorts } from "../src/files.ts";
 import {
   CONTROL_SERIAL,
   diskBytes,
@@ -71,6 +72,15 @@ const emulator = new V86({
   filesystem: { basefs: fsJson, baseurl: join(out, "flat") + "/" },
   autostart: true,
 });
+
+// Ahead of the guest's virtio_console driver, which asks about the ports.
+emulator.add_listener("emulator-loaded", () => {
+  if (!plainConsolePorts(emulator)) {
+    console.error("v86's virtio console isn't what src/files.ts expects (was v86 updated?)");
+    process.exit(1);
+  }
+});
+const files = attachFileChannel(emulator);
 
 const decoder = new TextDecoder();
 let serial = "";
@@ -217,6 +227,15 @@ if (disk.storedBytes !== 0) {
   process.exit(1);
 }
 console.log(`Disk: /dev/sda, ${guest.diskMiB} MiB (unmounted until "disk up")`);
+
+// File transfers: the service must have its port open and be answering when the
+// state is saved.
+if (!(await files.connect())) {
+  console.error("strata-files did not answer; its status:");
+  console.error(await run("systemctl status --no-pager strata-files; ls -l /dev/virtio-ports/"));
+  process.exit(1);
+}
+console.log("strata-files is running");
 
 console.log(`strata-control is running; guest time ${(await run("date +%FT%T%z")).trim()}`);
 

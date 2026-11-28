@@ -6,6 +6,8 @@ import rubies from "virtual:strata/rubies";
 import { planBoot } from "./boot";
 import { attachDisk, DISK_MOUNT } from "./disk";
 import { showDisk } from "./disk-status";
+import { attachFileChannel, plainConsolePorts } from "./files";
+import { showFiles } from "./files-ui";
 import {
   browserTimezone,
   browserUtcOffsetMinutes,
@@ -168,6 +170,24 @@ if (session && adapter?.fetch) {
   });
 }
 
+// File transfers. A restored guest's service is waiting for a hello; on a cold
+// boot it announces itself when it starts.
+const fileUi = showFiles({
+  root: document.getElementById("files")!,
+  button: document.getElementById("upload") as HTMLButtonElement,
+  input: document.getElementById("upload-input") as HTMLInputElement,
+  focus: () => term.focus(),
+});
+const files = attachFileChannel(emulator, fileUi.downloads);
+emulator.add_listener("emulator-loaded", () => {
+  if (!plainConsolePorts(emulator)) console.warn("strata: no file transfers (v86's virtio console isn't as expected)");
+  else if (plan.mode === "state") {
+    void files.connect().then((ok) => {
+      if (!ok) console.warn("strata: the guest's file service did not answer");
+    });
+  }
+});
+
 const batcher = new SerialBatcher(
   (chunk) => term.write(chunk),
   (cb) => requestAnimationFrame(cb),
@@ -257,6 +277,8 @@ async function mountDisk() {
   if (ok) console.info(`strata: ${DISK_MOUNT} is mounted`);
   else console.warn(`strata: the guest didn't mount ${DISK_MOUNT} (${ok === false ? "disk failed" : "no answer"})`);
   diskStatus.mounted(!!ok);
+  // Not before: an upload would land in the directory the disk is mounted over.
+  fileUi.enable(files);
 }
 
 /**
@@ -311,4 +333,4 @@ emulator.add_listener("serial0-output-byte", (byte) => {
 term.onData((data) => sendInput(utf8.encode(data)));
 
 // Handles for debugging from the console and for the end-to-end tests.
-Object.assign(window, { strata: { emulator, term, bootMode: plan.mode, network, disk, diskStatus } });
+Object.assign(window, { strata: { emulator, term, bootMode: plan.mode, network, disk, diskStatus, files } });

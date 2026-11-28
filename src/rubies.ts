@@ -27,7 +27,7 @@ const DIM = (s: string) => `\x1b[2m${s}\x1b[22m`;
  * The few lines the page prints above the first prompt: every Ruby with its
  * release date, oldest first, a one-liner to try with the newest, where
  * the bundled samples are, with `disk`, whether files in the persistent
- * disk's mount are kept, and with `network`, a note on what the network can
+ * disk's mount are kept and how to get files in and out, and with `network`, a note on what the network can
  * do. Lines end in CRLF, ready for the terminal.
  */
 export function welcomeText(
@@ -47,7 +47,8 @@ export function welcomeText(
           disk.kept
             ? `Files in ${BOLD(`${disk.mount}/`)} are kept in this browser; everything else is lost when you leave.`
             : `Files in ${BOLD(`${disk.mount}/`)} won't be kept this time (see the top of the page).`,
-        ]
+          `Drop files on the page to upload them there; ${BOLD("download FILE")} saves one to your computer.`,
+      ]
       : []),
     DIM("The clock and time zone come from your browser."),
     ...(network ? [DIM("The network does plain HTTP only, through this site's proxy.")] : []),

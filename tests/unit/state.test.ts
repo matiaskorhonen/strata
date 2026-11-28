@@ -10,7 +10,7 @@ const expected: StateExpectation = {
 };
 
 const manifest: StateManifest = {
-  version: 2,
+  version: 3,
   ...expected,
   stateBytes: 17_000_000,
   stateSha256: "c".repeat(64),
@@ -50,7 +50,7 @@ describe("checkStateManifest", () => {
     ["null", null],
     ["a non-object", "state.bin.zst"],
     ["an older version without the state hash", { ...manifest, version: 1, stateSha256: undefined }],
-    ["an unknown version", { ...manifest, version: 3 }],
+    ["an unknown version", { ...manifest, version: 99 }],
     ["a manifest without the index hash", { ...manifest, fsJsonSha256: undefined }],
     ["a manifest without the state hash", { ...manifest, stateSha256: undefined }],
     ["a manifest without the state size", { ...manifest, stateBytes: "17000000" }],

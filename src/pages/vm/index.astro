@@ -14,8 +14,12 @@ import "../../style.css";
       <span id="disk-status"></span>
       <button id="disk-reset" type="button" hidden>reset</button>
     </div>
+    <button id="upload" type="button" hidden title="Upload files to ~/work (or drop them on the page)">upload</button>
+    <input id="upload-input" type="file" multiple hidden />
   </nav>
   <div id="terminal"></div>
+  <!-- How file transfers are going. -->
+  <aside id="files" hidden aria-live="polite"></aside>
   <!-- Turnstile's widget, if it needs a click, and network notices. -->
   <aside id="network" hidden aria-live="polite">
     <div id="turnstile-widget"></div>

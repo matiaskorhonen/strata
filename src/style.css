@@ -72,7 +72,8 @@ nav a::before {
     line-clamp: 2;
   }
 }
-#disk-reset {
+#disk-reset,
+#upload {
   flex: none;
   font: inherit;
   color: #7aa6da;
@@ -83,6 +84,14 @@ nav a::before {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+/* #disk's margin puts both at the right, or this one alone while it's hidden. */
+#disk[hidden] + #upload {
+  margin-left: auto;
+}
+#upload {
+  margin-left: 2ch;
+}
+#upload[hidden],
 #disk-reset[hidden] {
   display: none;
 }
@@ -90,10 +99,32 @@ nav a::before {
   color: inherit;
   cursor: default;
 }
+/* Files being dragged over the page. */
+body.dropping::after {
+  content: "Drop files to upload them to ~/work";
+  position: fixed;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #7aa6da;
+  border-radius: 6px;
+  background: rgb(16 18 22 / 0.8);
+  color: #d8dee9;
+  font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  pointer-events: none;
+  z-index: 2;
+}
+#files {
+  top: calc(2lh + 8px);
+  overflow-wrap: anywhere;
+}
+#network {
+  bottom: 16px;
+}
+#files,
 #network {
   position: fixed;
   right: 16px;
-  bottom: 16px;
   max-width: min(360px, calc(100vw - 32px));
   padding: 12px;
   border: 1px solid #3b4252;
@@ -103,6 +134,7 @@ nav a::before {
   font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
   z-index: 1;
 }
+#files[hidden],
 #network[hidden] {
   display: none;
 }

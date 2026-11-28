@@ -1,0 +1,343 @@
+#!/usr/bin/perl
+# Moves files between the page and the guest over a virtio console port (v86's
+# virtio-console1, /dev/virtio-ports/virtio-1): uploads from the page into
+# ~/work, and downloads that the `download` command asks for. The page's side,
+# and the protocol, are in src/files.ts; docs/files.md explains both.
+#
+# Every frame is a header of three little-endian fields (u32 length of what
+# follows it, u8 type, u32 transfer ID) and a payload. A frame from the page is at
+# most 4096 bytes and is one virtio buffer; the page keeps only a few
+# unacknowledged, since v86 drops what there's no buffer for.
+#
+#   From the page            Payload
+#   H  hello                 u32 nonce; forgets every transfer, answers R
+#   P  put                   size in bytes (decimal), NUL, file name
+#   D  data
+#   E  end of a put          SHA-256 in hex, or nothing to skip the check
+#   X  cancel                why, if it's a download the page won't take
+#   K  download saved
+#
+#   To the page
+#   R  ready                 u32 nonce of the hello, or 0 on starting
+#   A  acknowledge           u32 frames handled since the last hello
+#   O  put done              the path it was stored at
+#   S  start of a download   size in bytes (decimal), NUL, file name
+#   D  data
+#   E  end of a download     SHA-256 in hex
+#   F  transfer failed       why
+#
+# The page numbers its puts; downloads have the top bit of the ID set.
+#
+# tests/unit/strata-files.test.ts runs this on the host, with the environment
+# variables below.
+use strict;
+use warnings;
+use Errno qw(EEXIST EINTR);
+use Fcntl qw(O_CREAT O_EXCL O_RDONLY O_RDWR O_WRONLY S_ISREG);
+use IO::Handle;
+use Socket qw(AF_UNIX SOCK_STREAM sockaddr_un SOMAXCONN);
+
+my $PORT   = $ENV{STRATA_FILES_PORT}   || '/dev/virtio-ports/virtio-1';
+my $DIR    = $ENV{STRATA_FILES_DIR}    || '/root/work';
+my $SOCKET = $ENV{STRATA_FILES_SOCKET} || '/run/strata-files.sock';
+my @SHA256 = split / /, $ENV{STRATA_FILES_SHA256} || 'sha256sum';
+
+use constant {
+    HEADER     => 9,
+    MAX_FRAME  => 4096,
+    CHUNK      => 16384,
+    GUEST_ID   => 0x80000000,
+    TMP_PREFIX => '.strata-upload-',
+};
+
+$SIG{PIPE} = 'IGNORE';
+umask 022;
+
+my ($in, $out);
+if ($ENV{STRATA_FILES_STDIO}) {
+    ($in, $out) = (\*STDIN, \*STDOUT);
+} else {
+    # On a cold boot, udev may still be loading virtio_console.
+    select(undef, undef, undef, 0.2) until -e $PORT;
+    sysopen(my $port, $PORT, O_RDWR) or die "$PORT: $!\n";
+    ($in, $out) = ($port, $port);
+}
+binmode $_ for $in, $out;
+
+my %puts;         # ID => a put in progress
+my %downloads;    # ID => a download being sent, or waiting for the page
+my %clients;      # fileno => a `download` command that is still connected
+my $connected;    # the page has said hello
+my $handled = 0;  # frames handled since then
+my $next_id = 0;
+my $buffer  = '';
+
+# --- sha256sum, fed as the bytes go by (perl-base has no Digest::SHA) ---
+
+sub hash_start {
+    pipe(my $child_in, my $in_w)   or die "pipe: $!\n";
+    pipe(my $out_r, my $child_out) or die "pipe: $!\n";
+    defined(my $pid = fork) or die "fork: $!\n";
+    if (!$pid) {
+        $SIG{PIPE} = 'DEFAULT';
+        open(STDIN,  '<&', $child_in)  or child_die();
+        open(STDOUT, '>&', $child_out) or child_die();
+        { no warnings 'exec'; exec @SHA256; }
+        child_die();
+    }
+    return { in => $in_w, out => $out_r, pid => $pid };
+}
+
+# Ends a forked child that couldn't exec, without loading POSIX for _exit(): a
+# plain exit would flush copies of the parent's buffers.
+sub child_die { kill 'KILL', $$; sleep 1 while 1 }
+
+sub hash_end {
+    my ($hash) = @_;
+    close $hash->{in};
+    my $line = readline($hash->{out}) // '';
+    close $hash->{out};
+    waitpid $hash->{pid}, 0;
+    return $line =~ /^([0-9a-f]{64})\b/ ? $1 : '';
+}
+
+# --- Frames ---
+
+# Writes all of $_[1] to a file handle, or returns false with $! set.
+sub write_all {
+    my $fh  = $_[0];
+    my $off = 0;
+    while ($off < length $_[1]) {
+        my $n = syswrite $fh, $_[1], length($_[1]) - $off, $off;
+        if (!defined $n) {
+            next if $! == EINTR;
+            return 0;
+        }
+        $off += $n;
+    }
+    return 1;
+}
+
+sub frame {
+    my ($type, $id, $payload) = @_;
+    write_all($out, pack('VaV', 5 + length $payload, $type, $id) . $payload) or die "port: $!\n";
+}
+
+# --- Puts ---
+
+sub put_start {
+    my ($id, $payload) = @_;
+    my ($size, $name) = $payload =~ /\A([0-9]{1,15})\0(.+)\z/s or return frame('F', $id, 'bad request');
+    return frame('F', $id, 'bad file name')
+        if $name =~ m{[/\0]} || $name eq '.' || $name eq '..' || length $name > 255;
+    put_drop($id);
+    # Left behind if the page went away in the middle of one.
+    my %active = map { $_->{tmp} => 1 } values %puts;
+    if (opendir my $dh, $DIR) {
+        for (readdir $dh) {
+            unlink "$DIR/$_" if index($_, TMP_PREFIX) == 0 && !$active{"$DIR/$_"};
+        }
+        closedir $dh;
+    }
+    my $tmp = "$DIR/" . TMP_PREFIX . $id;
+    sysopen(my $fh, $tmp, O_WRONLY | O_CREAT | O_EXCL, 0644) or return frame('F', $id, "$!");
+    $puts{$id} = { fh => $fh, tmp => $tmp, name => $name, size => $size, got => 0, hash => hash_start() };
+}
+
+# Forgets a put and what it has written, if there is one.
+sub put_drop {
+    my ($id) = @_;
+    my $put = delete $puts{$id} or return;
+    close $put->{fh} if $put->{fh};
+    hash_end($put->{hash}) if $put->{hash};
+    unlink $put->{tmp};
+}
+
+sub put_fail {
+    my ($id, $why) = @_;
+    put_drop($id);
+    frame('F', $id, $why);
+}
+
+sub put_data {
+    my ($id, $data) = @_;
+    # Already failed; the rest was on its way.
+    my $put = $puts{$id} or return;
+    $put->{got} += length $data;
+    return put_fail($id, 'more data than it said') if $put->{got} > $put->{size};
+    write_all($put->{fh}, $data) or return put_fail($id, "$!");
+    write_all($put->{hash}{in}, $data) or return put_fail($id, "sha256sum: $!");
+}
+
+sub put_end {
+    my ($id, $want) = @_;
+    my $put = $puts{$id} or return;
+    return put_fail($id, "got $put->{got} bytes of $put->{size}") if $put->{got} != $put->{size};
+    my $sum = hash_end(delete $put->{hash});
+    return put_fail($id, 'the checksum does not match') if $want ne '' && $want ne $sum;
+    # With delayed allocation, a full disk may only show up now.
+    $put->{fh}->sync or return put_fail($id, "$!");
+    close(delete $put->{fh}) or return put_fail($id, "$!");
+    # link() never replaces a file, so an existing one is kept and this one
+    # is called name-1.ext instead.
+    my ($base, $ext) = $put->{name} =~ /\A(.+?)((?:\.tar)?\.[^.]+)\z/s ? ($1, $2) : ($put->{name}, '');
+    for my $n (0 .. 999) {
+        my $path = "$DIR/" . ($n ? "$base-$n$ext" : $put->{name});
+        if (link $put->{tmp}, $path) {
+            put_drop($id);
+            return frame('O', $id, $path);
+        }
+        return put_fail($id, "$!") if $! != EEXIST;
+    }
+    put_fail($id, 'too many files with that name');
+}
+
+# --- Downloads ---
+
+# A `download` command has sent the path it wants and waits for the result.
+sub download_start {
+    my ($client, $path) = @_;
+    return client_reply($client, 'the page is not connected') if !$connected;
+    my @st = stat $path or return client_reply($client, "$!");
+    return client_reply($client, 'is a directory (make a tar of it first)') if -d _;
+    return client_reply($client, 'is not a regular file') if !S_ISREG($st[2]);
+    sysopen(my $fh, $path, O_RDONLY) or return client_reply($client, "$!");
+    $next_id = ($next_id + 1) % GUEST_ID;
+    my $id = GUEST_ID + $next_id;
+    my ($name) = $path =~ m{([^/]+)/*\z};
+    $downloads{$id} = { fh => $fh, left => $st[7], hash => hash_start(), client => $client };
+    $client->{id} = $id;
+    frame('S', $id, "$st[7]\0$name");
+}
+
+# Sends the next piece of a download.
+sub download_step {
+    my ($id) = @_;
+    my $dl = $downloads{$id};
+    if ($dl->{left} == 0) {
+        close delete $dl->{fh};
+        return frame('E', $id, hash_end(delete $dl->{hash}));
+    }
+    my $n = sysread $dl->{fh}, my $data, $dl->{left} < CHUNK ? $dl->{left} : CHUNK;
+    return if !defined $n && $! == EINTR;
+    my $why = !defined $n ? "$!" : $n == 0 ? 'it got shorter while it was being sent' : undef;
+    if (!defined $why && !write_all($dl->{hash}{in}, $data)) {
+        $why = "sha256sum: $!";
+    }
+    if (defined $why) {
+        frame('F', $id, $why);
+        return download_finish($id, $why);
+    }
+    $dl->{left} -= $n;
+    frame('D', $id, $data);
+}
+
+# Forgets a download and tells the command how it went ('' for well).
+sub download_finish {
+    my ($id, $why) = @_;
+    my $dl = delete $downloads{$id} or return;
+    close $dl->{fh} if $dl->{fh};
+    hash_end($dl->{hash}) if $dl->{hash};
+    client_reply($dl->{client}, $why) if $dl->{client};
+}
+
+# Answers a command ('' means saved) and hangs up.
+sub client_reply {
+    my ($client, $why) = @_;
+    delete $clients{ fileno $client->{fh} };
+    write_all($client->{fh}, $why eq '' ? 'ok' : "error $why");
+    close $client->{fh};
+}
+
+# A command sent the path it wants, ending in a NUL, or went away.
+sub client_read {
+    my ($client) = @_;
+    my $n = sysread $client->{fh}, $client->{path}, 8192, length $client->{path};
+    return if !defined $n && $! == EINTR;
+    if ($n && length $client->{path} <= 8192) {
+        return if $client->{id};
+        return download_start($client, $1) if $client->{path} =~ /\A([^\0]+)\0/;
+        return;
+    }
+    delete $clients{ fileno $client->{fh} };
+    close $client->{fh};
+    my $id = $client->{id} or return;
+    # Interrupted; after the page's answer, the download is already gone.
+    my $dl = $downloads{$id} or return;
+    $dl->{client} = undef;
+    frame('F', $id, 'cancelled');
+    download_finish($id, '');
+}
+
+# --- The page ---
+
+sub handle {
+    my ($type, $id, $payload) = @_;
+    if ($type eq 'H') {
+        put_drop($_) for keys %puts;
+        download_finish($_, 'the page was reloaded') for keys %downloads;
+        $connected = 1;
+        $handled   = 0;
+        return frame('R', 0, $payload);
+    }
+    if    ($type eq 'P') { put_start($id, $payload) }
+    elsif ($type eq 'D') { put_data($id, $payload) }
+    elsif ($type eq 'E') { put_end($id, $payload) }
+    elsif ($type eq 'K') { download_finish($id, '') }
+    elsif ($type eq 'X') {
+        if ($id >= GUEST_ID) { download_finish($id, $payload eq '' ? 'cancelled' : $payload) }
+        else                 { put_drop($id) }
+    }
+    # Counted even if it made no sense: its buffer is free again.
+    $handled = ($handled + 1) & 0xffffffff;
+    frame('A', 0, pack 'V', $handled);
+}
+
+sub port_read {
+    my $n = sysread $in, $buffer, 65536, length $buffer;
+    return if !defined $n && $! == EINTR;
+    die 'port: ' . (defined $n ? 'closed' : $!) . "\n" if !$n;
+    while (length $buffer >= HEADER) {
+        my $length = unpack 'V', $buffer;
+        # Out of step; systemd starts this again, and the page starts over.
+        die "bad frame\n" if $length < 5 || $length + 4 > MAX_FRAME;
+        last if length $buffer < $length + 4;
+        my (undef, $type, $id) = unpack 'VaV', $buffer;
+        my $payload = substr $buffer, HEADER, $length - 5;
+        substr($buffer, 0, $length + 4) = '';
+        handle($type, $id, $payload);
+    }
+}
+
+unlink $SOCKET;
+socket(my $listener, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!\n";
+{
+    my $mask = umask 077;
+    bind($listener, sockaddr_un($SOCKET)) or die "$SOCKET: $!\n";
+    umask $mask;
+}
+listen($listener, SOMAXCONN) or die "listen: $!\n";
+
+frame('R', 0, pack 'V', 0);
+while (1) {
+    my $read = '';
+    vec($read, fileno $_, 1) = 1 for $in, $listener, map { $_->{fh} } values %clients;
+    my @sending = grep { $downloads{$_}{fh} } keys %downloads;
+    my $n = select $read, undef, undef, @sending ? 0 : undef;
+    if ($n > 0) {
+        port_read() if vec $read, fileno $in, 1;
+        for my $client (values %clients) {
+            # One answered a moment ago is closed, and has no file number.
+            my $fd = fileno $client->{fh};
+            client_read($client) if defined $fd && vec $read, $fd, 1;
+        }
+        if (vec $read, fileno $listener, 1) {
+            if (accept my $fh, $listener) {
+                $clients{ fileno $fh } = { fh => $fh, path => '' };
+            }
+        }
+    }
+    for my $id (@sending) {
+        download_step($id) if $downloads{$id} && $downloads{$id}{fh};
+    }
+}

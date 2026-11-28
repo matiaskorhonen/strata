@@ -4,9 +4,9 @@ Run Ruby's earliest releases in the browser, from 0.49 (1994) to 1.8.7 (2013), w
 
 To make that work, the page runs a small Debian guest in [v86](https://github.com/copy/v86), an x86 emulator in WebAssembly, and shows its serial console in a [ghostty-web](https://github.com/coder/ghostty-web) terminal:
 
-- **Fast start:** instead of booting Linux, the page restores a snapshot saved at the shell prompt (`state.bin.zst`, about 18 MiB), so it reaches a prompt in a few seconds. If the snapshot doesn't match the image (checked against `state.json`, see `src/state.ts`), or is missing or damaged, it cold boots instead.
+- **Fast start:** instead of booting Linux, the page restores a snapshot saved at the shell prompt (`state.bin.zst`, about 21 MiB), so it reaches a prompt in a few seconds. If the snapshot doesn't match the image (checked against `state.json`, see `src/state.ts`), or is missing or damaged, it cold boots instead.
 - **Lazy files:** the guest's root filesystem is served over virtio 9p. The page fetches a JSON index up front, and each file only when the guest reads it, so a Ruby is downloaded the first time it runs.
-- **Your files:** everything the guest writes is gone on reload, except under `~/work`, a disk kept in the browser's IndexedDB (see [The persistent disk](docs/persistent-disk.md)).
+- **Your files:** everything the guest writes is gone on reload, except under `~/work`, a disk kept in the browser's IndexedDB (see [The persistent disk](docs/persistent-disk.md)). Drop files on the page to put them there, and take them out with `download FILE` (see [File transfers](docs/files.md)).
 - **Static site:** built with [Astro](https://astro.build/) as prerendered files, plus a small Cloudflare Worker (through [`@astrojs/cloudflare`](https://docs.astro.build/en/guides/integrations-guide/cloudflare/)) that only gives the guest an HTTP proxy (see [Networking](docs/networking.md)); everything else works without it.
 
 ## Prerequisites
@@ -32,7 +32,7 @@ which runs, in order:
 | `pnpm install --frozen-lockfile` | Installs the npm dependencies at the versions in `pnpm-lock.yaml`. |
 | `pnpm fetch:v86` | Fetches the BIOS images into `public/bios/` and v86's image tools into `build/v86/tools/`, from the pinned v86 commit, verifying SHA-256 checksums (`v86.lock.json`). |
 | `pnpm build:image` | Builds every Ruby in `rubies/versions.toml` (see [Historic Rubies](#historic-rubies)) and stages their install directories in `build/rubies/`, then builds `images/debian/` with `docker build --platform linux/386` (with `build/rubies/` as the `rubies` build context), exports it, strips container-only files, and converts it with `fs2json.py` (index: `public/images/debian/fs.json`) and `copy-to-sha256.py` (content-addressed store: `public/images/debian/flat/`). The export and conversion are skipped when nothing they depend on has changed: the image ID, `filter-rootfs.py`, the two v86 tools and the Python image are hashed into a key recorded in `build/images/debian/conversion.json` after each conversion. Then runs `pnpm build:state`, so the saved state is always rebuilt with the image. |
-| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's control service is listening and answering (see [The control service](docs/control-service.md)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`), failing if it's over Workers' 25 MiB limit per static asset (see [Limits](#limits)). Takes about a minute; set `VERBOSE=1` to watch the console. |
+| `pnpm build:state` | Boots the built image in v86 under Node, waits for the shell prompt on the serial port, checks that the guest's control and file services are listening and answering (see [The control service](docs/control-service.md) and [File transfers](docs/files.md)), and saves the emulator state (`public/images/debian/state.bin.zst`, zstd level 19) with its manifest (`state.json`), failing if it's over Workers' 25 MiB limit per static asset (see [Limits](#limits)). Takes about a minute; set `VERBOSE=1` to watch the console. |
 | `pnpm build` | Typechecks (see [Type checking](#type-checking)) and runs `astro build`: the prerendered pages, `public/` and the client bundles (in `_astro/`) go to `dist/client/`, and the Worker with its generated `wrangler.json` to `dist/server/`. |
 
 Everything under `public/images/`, `public/bios/`, `build/` and `dist/` is a build artefact and is not committed.
@@ -53,7 +53,7 @@ pnpm dev
 
 which runs `astro dev` on `http://localhost:4321/`: the pages, and the `/session` and `/proxy` endpoints in workerd with the bindings from `wrangler.jsonc` (networking is off until it has the secrets; see [Networking](docs/networking.md)).
 
-Open the printed URL and follow the link to `vm/`; the page restores the saved state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about half a minute). In the browser console, `strata.emulator` and `strata.term` are the v86 and ghostty-web instances, `strata.bootMode` is `"state"` or `"cold"`, and `strata.disk` is the persistent disk (`GuestDisk` in `src/disk.ts`).
+Open the printed URL and follow the link to `vm/`; the page restores the saved state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about half a minute). In the browser console, `strata.emulator` and `strata.term` are the v86 and ghostty-web instances, `strata.bootMode` is `"state"` or `"cold"`, `strata.disk` is the persistent disk (`GuestDisk` in `src/disk.ts`), and `strata.files` is the connection for file transfers (`FileChannel` in `src/files.ts`).
 
 ## How it works
 
@@ -63,6 +63,7 @@ How the page and the guest work together is in [`docs/`](docs/):
 - [The guest's clock](docs/clock.md): setting the guest's clock and time zone from the browser, after a restore and on a cold boot.
 - [The terminal](docs/terminal.md): passing the terminal's size to the serial console, and typing straight after Enter.
 - [The persistent disk](docs/persistent-disk.md): `~/work`, kept in IndexedDB.
+- [File transfers](docs/files.md): uploads and downloads, over a virtio console.
 - [Networking](docs/networking.md): the guest's HTTP access through the Worker's proxy, its sessions and checks, and how to set it up.
 
 ## Type checking
@@ -129,7 +130,7 @@ The `flat/` files (named by content hash) and Astro's `_astro/` bundles are cach
 Workers static assets limits how many files a version has and how big each can be, and the site is well inside both. Each deploy also replaces every file at once.
 
 - **Files:** 20,000 per version on the free plan (100,000 on paid). `dist/client/` has about 8,200, nearly all in `flat/`. Each Ruby only adds the files that differ from what's already in the store, so the count grows slowly, but a much larger guest image would need the store moved to R2.
-- **File size:** 25 MiB per file. The largest is the saved state, about 18 MiB; `pnpm build:state` fails if it comes out over 25 MiB (`MAX_ASSET_BYTES` in `src/state.ts`), rather than leave it for `wrangler deploy` to refuse.
+- **File size:** 25 MiB per file. The largest is the saved state, about 21 MiB; `pnpm build:state` fails if it comes out over 25 MiB (`MAX_ASSET_BYTES` in `src/state.ts`), rather than leave it for `wrangler deploy` to refuse.
 - **Removed files:** a deploy replaces the whole set of files, so a page loaded just before a deploy can fail to read a `flat/` file the new image no longer has. Unchanged files keep their names, so this only affects files changed in that rebuild, and reloading the page fixes it.
 
 ### Running it under Workers locally
@@ -195,6 +196,7 @@ How to add a version, the build settings every version shares and what each one 
 ```
 images/<name>/Dockerfile   Guest images (one directory per image)
 images/debian/control/     Guest service the page drives over the second serial port: clock, zone, network, terminal size, disk
+images/debian/files/       Guest service for file transfers with the page, and the download command
 images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
 images/debian/network/     systemd-networkd config for the guest's NIC, brought up on "net up"
 images/debian/sysctl/      Guest sysctls: the soft-lockup detector is off (false alarms after a tab has been in the background)
@@ -221,12 +223,14 @@ src/rubies.ts              Ruby command names, shell quoting and the welcome tex
 src/state.ts               Saved-state manifest check
 src/disk.ts                The persistent disk: v86 buffer, IndexedDB store, the one-tab lock (shared with the state build)
 src/disk-status.ts         The disk's line and reset link at the top of the VM page
+src/files.ts               File transfers with the guest over a virtio console port (shared with the state build)
+src/files-ui.ts            The upload button, dropping files, saving downloads, and the note on how they're going
 src/boot.ts                Chooses between restoring the saved state and a cold boot
 src/serial-batcher.ts      Batches serial output into one terminal write per frame
 src/network.ts             Turnstile, the session cookie and its renewal, on the page
 src/main.ts                Wires v86's first serial port to ghostty-web, sends the clock, prints the welcome
 v86.lock.json              Pinned v86 commit and checksums of fetched files
-docs/                      How the page and the guest work together: control service, clock, terminal, disk, networking
+docs/                      How the page and the guest work together: control service, clock, terminal, disk, file transfers, networking
 tests/                     Unit, integration and e2e tests, and their shared fixtures (support/)
 vitest.config.ts           Vitest config for the unit and integration tests
 playwright.config.ts       Playwright config: astro dev, and the Workers and fixture server for the network tests

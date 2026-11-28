@@ -82,6 +82,9 @@ export function v86MachineOptions<Disk extends { size: number }>(guest: GuestCon
     // only needs HTTP, which is all fetch gives it.)
     net_device: { type: "virtio" as const },
     preserve_mac_from_state_image: true,
+    // A virtio console, for file transfers on its port 1 (see src/files.ts).
+    // Whoever creates the emulator also has to call plainConsolePorts().
+    virtio_console: true as unknown as { type: "none" },
     disable_keyboard: true,
     disable_mouse: true,
     disable_speaker: true,

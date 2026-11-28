@@ -100,6 +100,13 @@ COPY control/strata-control.service /etc/systemd/system/strata-control.service
 RUN systemctl enable strata-control.service && \
     mkdir -p /root/work
 
+# File transfers: the service on the other end of the page's virtio console
+# port, and the `download` command (see docs/files.md).
+COPY --chmod=755 files/strata-files /usr/local/sbin/strata-files
+COPY --chmod=755 files/download /usr/local/bin/download
+COPY files/strata-files.service /etc/systemd/system/strata-files.service
+RUN systemctl enable strata-files.service
+
 # Networking, brought up by strata-control on "net up" from the page (see
 # docs/networking.md). systemd-networkd is in the systemd package; keep it
 # disabled so DHCP runs after a restore, not while the state is saved. netbase
