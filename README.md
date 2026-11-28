@@ -527,21 +527,31 @@ from its release tarball, pinned by SHA-256 in `rubies/versions.json`, plus a
 patch series in `patches/ruby-<version>/`, applied in order with `patch -p1`.
 It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 `/usr/local/bin`; the release's `sample/` directory is copied to
-`/opt/ruby/<version>/sample/`. So far there are two: Ruby 0.95, the first public
-release (December 1995), and Ruby 1.0-961225, the first 1.0 (December 1996).
+`/opt/ruby/<version>/sample/`. So far there are:
+
+| Version | Released | |
+| --- | --- | --- |
+| 0.95 | December 1995 | The first public release. |
+| 1.0-961225 | December 1996 | The first 1.0. |
+| 1.2.6 | July 1999 | The last of 1.2, the first stable line after 1.0. |
 
 `pnpm build:image` builds each one and copies `/opt/ruby/<version>/` and the
 `ruby-<version>` symlink out of its image into `build/rubies/`, which the guest's
-Dockerfile copies over its root (`COPY --from=rubies . /`), so `ruby-0.95` and
-`ruby-1.0-961225` are on the guest's PATH without any compilers or build
-dependencies in the guest. Ruby 0.95 adds 58 files to the 9p store: 434 KiB,
-164 KiB compressed. The first `ruby-0.95` after a page load fetches about
-580 KiB: the binary and the `libm` and `libcrypt` it links against.
-Ruby 1.0-961225 adds 79 files and a symlink: 751 KiB, 281 KiB compressed. Its
-first run after a page load fetches about 610 KiB (its 160 KiB binary plus the
-same `libm` and `libcrypt`), or just the binary if `ruby-0.95` has already run.
+Dockerfile copies over its root (`COPY --from=rubies . /`), so every
+`ruby-<version>` is on the guest's PATH without any compilers or build
+dependencies in the guest. What each adds to the 9p store, and what its first
+run after a page load fetches (its binary plus the `libm` and `libcrypt` it
+links against, about 450 KiB, or just the binary once another Ruby has run):
+
+| Version | Files | Size | Compressed | First run fetches |
+| --- | --- | --- | --- | --- |
+| 0.95 | 58 | 434 KiB | 164 KiB | 580 KiB |
+| 1.0-961225 | 79 | 733 KiB | 277 KiB | 605 KiB |
+| 1.2.6 | 136 | 1,290 KiB | 451 KiB | 690 KiB |
+
 An extension is fetched the first time a script `require`s it (8 KiB for
-`md5`, 21 KiB for `socket`).
+1.0's `md5`, 21 KiB for its `socket`), and from 1.2, a library from the
+standard library (`lib/ruby/*.rb`) the first time a script `require`s it.
 
 ```bash
 pnpm build:ruby
@@ -592,14 +602,33 @@ Everything about a version is in its `rubies/versions.json` entry, which
 
 The tarball URL and the workarounds come from
 [ruby/all-ruby](https://github.com/ruby/all-ruby). Every version is configured
-with `CC="gcc -std=gnu89 -fcommon"`: `-fcommon` because several files define the
-same globals (GCC 10 made that a link error), and `-std=gnu89` because it is the
-dialect the code was written in. It's also configured with
+with `CC="gcc -std=gnu89 -fcommon -fwrapv"`: `-fcommon` because several files
+define the same globals (GCC 10 made that a link error), `-std=gnu89` because it
+is the dialect the code was written in, and `-fwrapv` because these releases
+detect `Fixnum` overflow after the fact (`c = a * b; if (c / a != b)` in
+`fix_mul()`), which relies on signed overflow wrapping. Modern GCC treats that
+overflow as impossible and drops the check, so without `-fwrapv`, 1.2.6
+computed `20!` as `-6612056801280`. It's also configured with
 `--host=i686-pc-linux`: these releases' `config.guess` reads `uname -m`, which
 is `i686` under emulation but `x86_64` when an x86_64 host runs the container
 natively, as CI does, and it doesn't recognise `x86_64`. Ruby 1.0 names the
 directory its extensions install to after the host, so without `--host` they
 would land in `lib/ruby/-/` on CI and `lib/ruby/i686-linux/` locally.
+
+The build runs in a tmpfs copy of the source tree. Under emulation, as on
+Apple silicon, glibc's 32-bit `readdir()` gets the overlay filesystem's 64-bit
+directory offsets and stops with `EOVERFLOW`, so every directory written in an
+image layer reads as empty. That went unnoticed while `make install` was a
+list of `cp`s, but from 1.2, `instruby.rb` globs `lib/*.rb` to install the
+standard library, and installed none of it. On an x86_64 host the kernel gives
+32-bit programs 32-bit offsets, so CI never saw it, and tmpfs offsets fit
+either way. (The same goes for `Dir[]` and `Dir.entries` in `pnpm test:ruby`'s
+containers, which is why no check lists a directory. The guest's 9p
+filesystem is unaffected.)
+
+After `make install`, the binary is stripped (1.2's `instruby.rb` no longer
+does, which left it at 1.7 MiB) and `libruby.a`, which 1.2 also installs for
+embedding Ruby in C programs, is removed, since the guest has no compiler.
 
 #### Ruby 0.95
 
@@ -665,6 +694,32 @@ one. There's no second shell in the page to kill it from, so it needs a reload.
 Any block with something in it (`loop do x = 1 end`, as `checks.busyLoop`
 uses) and `while TRUE; end` stop on Ctrl-C as expected. It's left unpatched,
 like 0.95's `array 2`.
+
+#### Ruby 1.2.6
+
+The patches in `patches/ruby-1.2.6/`:
+
+| Patch | Why |
+| --- | --- |
+| `0001-io-glibc-read-data-pending` | As for 1.0 (all-ruby's `glibc-stdio`). |
+| `0002-error-glibc-sys-nerr` | As for 1.0: `error.c` still sizes its `Errno` table with `sys_nerr`. all-ruby's FreeBSD-only equivalent is `error-sysnerr2`. |
+
+Not patched: 1.1b9_19 and later use `<stdarg.h>` themselves, so there's no
+varargs conversion, and `glob.c` includes `<alloca.h>` when `configure` finds
+it, so all-ruby's `glob-alloca` stops before 1.2.
+
+`make install` puts six extensions in `lib/ruby/i686-linux/`: `etc`, `fcntl`,
+`kconv`, `md5`, `socket` and `tkutil` (`marshal` moved into the interpreter in
+1.1, and `curses`, `dbm`, `gtk` and `tcltklib` are skipped for want of their
+headers), and 61 libraries in `lib/ruby/`.
+Like 1.0's, the extensions link only against libc.
+
+1.2's `sample/test.rb` runs `./miniruby`, the interpreter `make` builds
+before the extensions, where 1.0's ran `./ruby`, so `scripts/test-ruby.mjs`
+links both names. Every case passes once `-fwrapv` is set (`bignum 8` failed
+without it), so `knownTestFailures` is empty. Ctrl-C raises `Interrupt`, as
+in 1.0, so `checks.interruptStatus` is 1, and 1.0's uninterruptible empty
+`loop do end` is still there.
 
 ## Layout
 

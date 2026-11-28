@@ -23,8 +23,10 @@ RUN apt-get update --error-on=any && \
 ARG RUBY_VERSION
 ARG RUBY_TARBALL_URL
 ARG RUBY_TARBALL_SHA256
-# Extra compiler flags; old releases need an old C dialect and -fcommon.
-ARG RUBY_CC="gcc -std=gnu89 -fcommon"
+# Extra compiler flags; old releases need an old C dialect, -fcommon, and
+# -fwrapv because they detect Fixnum overflow after the fact (c = a * b;
+# c / a != b), which modern GCC otherwise optimises away.
+ARG RUBY_CC="gcc -std=gnu89 -fcommon -fwrapv"
 
 WORKDIR /usr/src
 RUN test -n "${RUBY_VERSION}" && test -n "${RUBY_TARBALL_URL}" && test -n "${RUBY_TARBALL_SHA256}" && \
@@ -45,11 +47,26 @@ RUN set -e; for p in $(ls /usr/src/patches/ruby-${RUBY_VERSION}/*.patch 2>/dev/n
 # releases' config.guess reads `uname -m`, which is i686 under emulation but
 # x86_64 on an x86_64 host, which it doesn't recognise; 1.0 names the
 # directory its extensions install to after the host.
-RUN prefix=/opt/ruby/${RUBY_VERSION} && \
+#
+# It builds in a tmpfs copy of the source tree. Under emulation (Docker on
+# Apple silicon), a 32-bit readdir() on the overlay filesystem sees 64-bit
+# directory offsets and stops with EOVERFLOW, so every directory written in
+# an image layer reads as empty; from 1.2, instruby.rb globs lib/*.rb to
+# install the standard library, and installed none of it. tmpfs offsets fit.
+#
+# From 1.2, make install (instruby.rb) no longer strips the binary, and
+# copies libruby.a, for embedding Ruby in C programs. The binary is stripped
+# (a no-op for earlier releases), and libruby.a removed, since the guest has
+# no compiler.
+RUN --mount=type=tmpfs,target=/usr/src/build \
+    cp -a /usr/src/ruby /usr/src/build/ruby && cd /usr/src/build/ruby && \
+    prefix=/opt/ruby/${RUBY_VERSION} && \
     CC="${RUBY_CC}" ./configure --prefix="$prefix" --host=i686-pc-linux && \
     make && \
     mkdir -p "$prefix/bin" "$prefix/lib/ruby" "$prefix/man/man1" && \
     make install && \
+    strip "$prefix/bin/ruby" && \
+    rm -f "$prefix"/lib/ruby/*/libruby.a && \
     cp -R sample "$prefix/sample"
 
 FROM ${BASE_IMAGE} AS ruby

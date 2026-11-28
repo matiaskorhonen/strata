@@ -61,9 +61,11 @@ function testRuby(entry) {
   for (const { script, args = [], output } of checks.samples) {
     check(`sample/${script}`, [ruby, script, ...args], expect(output));
   }
-  // test.rb runs "./ruby" and writes scratch files in the current directory, as
-  // it expects to be run from the source tree by "make test".
-  const suite = `cd "$(mktemp -d)" && ln -s "$(command -v ${ruby})" ruby && ./ruby ${samples}/test.rb`;
+  // test.rb runs "./ruby" (or, from 1.2, "./miniruby") and writes scratch files
+  // in the current directory, as it expects to be run from the source tree by
+  // "make test".
+  const bin = `"$(command -v ${ruby})"`;
+  const suite = `cd "$(mktemp -d)" && ln -s ${bin} ruby && ln -s ${bin} miniruby && ./ruby ${samples}/test.rb`;
   // Releases word the results differently: 0.95 prints "not ok <case>" and
   // "end of test"; 1.0 adds " -- <caller>" and "(test: <count>)" to those.
   check("sample/test.rb", ["sh", "-c", suite], (out) => {
