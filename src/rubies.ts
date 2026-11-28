@@ -25,8 +25,8 @@ const DIM = (s: string) => `\x1b[2m${s}\x1b[22m`;
 
 /**
  * The few lines the page prints above the first prompt: every Ruby with its
- * release date, oldest first, and a one-liner to try with the newest, and
- * with `network`, a note on what the network can do. Lines
+ * release date, oldest first, a one-liner to try with the newest, where
+ * the bundled samples are, and with `network`, a note on what the network can do. Lines
  * end in CRLF, ready for the terminal.
  */
 export function welcomeText(rubies: WelcomeRuby[], { network = false }: { network?: boolean } = {}): string {
@@ -37,6 +37,7 @@ export function welcomeText(rubies: WelcomeRuby[], { network = false }: { networ
     "Historic Rubies, built for 32-bit x86 and running in your browser:",
     ...sorted.map((r) => `  ${BOLD(rubyCommand(r.version).padEnd(width))}  ${DIM(`released ${r.released}`)}`),
     `Try: ${BOLD(`${rubyCommand(newest.version)} -e ${shellQuote(newest.checks.oneLiner.code)}`)}`,
+    `Each release's example scripts are in ${BOLD("~/samples/<version>/")}.`,
     DIM("The clock and time zone are set from your browser's."),
     ...(network ? [DIM("The network does plain HTTP only, through this site's proxy.")] : []),
     "",

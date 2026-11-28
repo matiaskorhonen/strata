@@ -93,8 +93,9 @@ the v86 and ghostty-web instances, and `strata.bootMode` is `"state"` or
 
 Above the first prompt, the page prints a short welcome: every Ruby in
 `rubies/versions.json` with its release date, a one-liner to try with the
-newest (its `checks.oneLiner`), and a note that the clock and time zone come
-from the browser. The page writes it to the terminal itself, then sends
+newest (its `checks.oneLiner`), where each release's sample scripts are
+(`~/samples/<version>/`, see [Historic Rubies](#historic-rubies)), and a note
+that the clock and time zone come from the browser. The page writes it to the terminal itself, then sends
 readline `M-1 C-l`, which redraws the prompt on the next line without clearing
 the screen. It does this once the guest has set its clock and zone (see
 below): after a restore, as soon as the state is loaded; on a cold boot, once
@@ -450,7 +451,8 @@ the guest's `date +%s` is within 5 seconds of the browser's clock (also with
 every 9p file delayed by 1.5 s, in `clock.spec.ts`), and that
 `uname -m` prints `i686`, and exercise line editing and Ctrl-C. The Ruby tests
 run each version in `rubies/versions.json` with `-e`, with a script typed on
-stdin and ended with Ctrl-D, and interrupt a busy loop with Ctrl-C, using the
+stdin and ended with Ctrl-D, interrupt a busy loop with Ctrl-C, and run its
+first `checks.samples` script from `~/samples/<version>/`, using the
 code and expected output from its `checks`. The fallback tests serve a
 `state.json` with the wrong index hash, a missing state file and a corrupted
 one, and check that the page cold boots each time, with the welcome and the
@@ -619,8 +621,9 @@ in an `i386/debian:bookworm` container (`rubies/Dockerfile`). Each one comes
 from its release tarball, pinned by SHA-256 in `rubies/versions.json`, plus a
 patch series in `rubies/patches/<version>/`, applied in order with `patch -p1`.
 It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
-`/usr/local/bin`; the release's `sample/` directory is copied to
-`/opt/ruby/<version>/sample/`. So far there are:
+`/usr/local/bin`; the release's `sample/` directory is copied, as shipped, to
+`/opt/ruby/<version>/sample/`, and the guest links it as
+`~/samples/<version>/`, read-only, which the welcome points at. So far there are:
 
 | Version | Released | |
 | --- | --- | --- |

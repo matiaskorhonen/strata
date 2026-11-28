@@ -24,6 +24,11 @@ describe("welcomeText", () => {
     expect(lines).toContain("Try: ruby-1.0 -e 'p 1'");
   });
 
+  it("points at each release's samples", () => {
+    const lines = plain(welcomeText([ruby("0.95", "1995-12-21")]));
+    expect(lines).toContain("Each release's example scripts are in ~/samples/<version>/.");
+  });
+
   it("says where the clock comes from, and stays short", () => {
     const lines = plain(welcomeText([ruby("0.95", "1995-12-21")]));
     expect(lines.join("\n")).toContain("time zone are set from your browser's");
