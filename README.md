@@ -108,7 +108,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every
 | `image` | `pnpm fetch:v86`, `pnpm test:ruby`, `pnpm build:image` (including the saved state), `pnpm build`, the integration tests again against the built Worker, then `pnpm test:e2e` in Chromium. On pushes to `main`, uploads `dist/` as the `dist` artifact. |
 | `deploy` | Pushes to `main` only, after `check` and `image` pass: deploys the `dist` artifact to Cloudflare Workers, then smoke checks the live site (see [Deployment](#deployment)). |
 
-The `image` job caches Docker layers and the 9p conversion, so an unchanged guest image isn't rebuilt from scratch; the saved state is rebuilt every run. When the e2e tests fail, the Playwright report and traces are uploaded as the `playwright-report` artifact.
+The `image` job caches Docker layers and the 9p conversion, so an unchanged guest image isn't rebuilt from scratch; the saved state is rebuilt every run. The Playwright report, with traces of failed tries, is uploaded as the `playwright-report` artifact.
 
 ## Deployment
 

@@ -40,35 +40,128 @@ export async function bootMode(page: Page): Promise<string> {
   return page.evaluate(() => (window as any).strata.bootMode);
 }
 
-/** Runs `uname -m` at the prompt and checks the guest is still a working i686 shell. */
-export async function expectUname(page: Page) {
-  await page.keyboard.type("uname -m");
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await outputAfter(page, `${PROMPT}uname -m`))[0]).toBe("i686");
-  await waitForPromptLine(page);
+/**
+ * Loads the VM page, waits for the prompt, and focuses the terminal. Without
+ * `navigate`, only waits, for a page that is loading already.
+ */
+export async function openVM(page: Page, { navigate = true, timeout = 60_000 } = {}) {
+  if (navigate) await page.goto("/vm/");
+  await waitForPromptLine(page, timeout);
+  await captureSerial(page);
+  await page.locator("#terminal").click();
 }
 
-/** Checks the guest's clock (`date +%s`) is within a few seconds of the browser's. */
-export async function expectGuestClock(page: Page) {
-  await page.keyboard.type("date +%s");
-  await page.keyboard.press("Enter");
-  let guest = NaN;
+/** Waits for the page's answer about the persistent disk. */
+export async function diskSettled(page: Page) {
   await expect
-    .poll(async () => (guest = Number((await outputAfter(page, `${PROMPT}date +%s`))[0])))
-    .toBeGreaterThan(0);
-  const browser = (await page.evaluate(() => Date.now())) / 1000;
-  expect(Math.abs(guest - browser), `guest ${guest}, browser ${browser}`).toBeLessThan(5);
-  await waitForPromptLine(page);
+    .poll(() => page.evaluate(() => (window as any).strata.diskStatus.state), { timeout: 120_000 })
+    .toMatch(/^(ok|failed)$/);
+}
+
+/** Waits until every block the guest has written is committed to IndexedDB. */
+export async function flushed(page: Page) {
+  await expect
+    .poll(() => page.evaluate(() => (window as any).strata.disk.pendingBlocks), { timeout: 30_000 })
+    .toBe(0);
+}
+
+/** Writes `text` to ~/work/`name` and waits until it's stored. */
+export async function writeFile(page: Page, name: string, text: string) {
+  expect(await firstLineOf(page, `echo ${text} >~/work/${name}; sync; cat ~/work/${name}`)).toBe(text);
+  await flushed(page);
+}
+
+/**
+ * Keeps the guest's serial output, for run() and waitForOutput(). Reading it
+ * from there rather than from the screen means that a redrawn prompt doesn't
+ * matter: just after a restore, the guest's terminal size arrives, and readline
+ * redraws the line being typed, sometimes over a command's first output.
+ */
+async function captureSerial(page: Page) {
+  await page.evaluate(() => {
+    const strata = (window as any).strata;
+    strata.serial = "";
+    strata.emulator.add_listener("serial0-output-byte", (byte: number) => {
+      strata.serial += String.fromCharCode(byte);
+    });
+  });
+}
+
+/** How much serial output there has been, to pass to waitForOutput(). */
+export async function serialMark(page: Page): Promise<number> {
+  return page.evaluate(() => (window as any).strata.serial.length);
+}
+
+/** Waits for serial output after `mark` to match `pattern`, and returns the match's groups. */
+export async function waitForOutput(page: Page, mark: number, pattern: RegExp, timeout = 60_000): Promise<string[]> {
+  try {
+    const match = await page.waitForFunction(
+      ([from, source]) => new RegExp(source).exec((window as any).strata.serial.slice(from))?.slice(),
+      [mark, pattern.source] as const,
+      { timeout, polling: 50 },
+    );
+    return (await match.jsonValue()) as string[];
+  } catch (e) {
+    const got = await page.evaluate((from) => (window as any).strata.serial.slice(from), mark).catch(() => "?");
+    throw new Error(`no ${pattern} in serial output ${JSON.stringify(got.slice(-2000))}`, { cause: e });
+  }
+}
+
+/**
+ * Readline turns bracketed paste off when it accepts a line, just after it
+ * turns the tty's echo back on, and on again before the next prompt. So what
+ * a command prints is what's between the two. Redraws don't do either.
+ */
+const ACCEPTED = /\x1b\[\?2004l\r?/;
+const PROMPT_AFTER = /\x1b\[\?2004h[^]*?# /;
+
+/** Types a line and waits until bash has accepted it, so that what's typed next is echoed. */
+export async function typeLine(page: Page, line: string): Promise<number> {
+  const mark = await serialMark(page);
+  await page.keyboard.type(line);
+  await page.keyboard.press("Enter");
+  await waitForOutput(page, mark, ACCEPTED);
+  return mark;
+}
+
+/** What the line typed at `mark` printed, once the prompt is back. */
+export async function commandOutput(page: Page, mark: number, timeout?: number): Promise<string> {
+  const [, bytes] = await waitForOutput(
+    page,
+    mark,
+    new RegExp(`${ACCEPTED.source}([^]*?)${PROMPT_AFTER.source}`),
+    timeout,
+  );
+  return Buffer.from(bytes, "latin1").toString("utf8").replaceAll("\r\n", "\n");
+}
+
+/** Runs `command` at the prompt and returns everything it prints. */
+export async function run(page: Page, command: string, timeout?: number): Promise<string> {
+  return commandOutput(page, await typeLine(page, command), timeout);
 }
 
 /** Runs `command` at the prompt and returns the first line it prints. */
 export async function firstLineOf(page: Page, command: string): Promise<string> {
-  await page.keyboard.type(command);
-  await page.keyboard.press("Enter");
-  let line = "";
-  await expect.poll(async () => (line = (await outputAfter(page, `${PROMPT}${command}`))[0] ?? "")).not.toBe("");
-  await waitForPromptLine(page);
-  return line;
+  return (await run(page, command)).split("\n")[0];
+}
+
+/** Runs `uname -m` at the prompt and checks the guest is still a working i686 shell. */
+export async function expectUname(page: Page) {
+  expect(await firstLineOf(page, "uname -m")).toBe("i686");
+}
+
+/**
+ * Checks the guest's clock (`date +%s`) is within a few seconds of the
+ * browser's. `date` runs at some point between the two readings of the
+ * browser's clock, however long it takes to load and print.
+ */
+export async function expectGuestClock(page: Page) {
+  const now = () => page.evaluate(() => Date.now() / 1000);
+  const before = await now();
+  const guest = Number(await firstLineOf(page, "date +%s"));
+  const after = await now();
+  expect(guest, `guest ${guest}, browser ${before} to ${after}`).toBeGreaterThan(before - 5);
+  expect(guest, `guest ${guest}, browser ${before} to ${after}`).toBeLessThan(after + 5);
 }
 
 /** The browser's UTC offset now, as `date +%z` prints it (e.g. `+0530`). */
@@ -104,35 +197,4 @@ export async function expectWelcome(page: Page) {
     expect(text).toMatch(new RegExp(`^  ${rubyCommand(version).replaceAll(".", "\\.")} +released ${released}$`, "m"));
   }
   expect(text).toMatch(/^Try: ruby-\S+ -e /m);
-}
-
-/**
- * Starts counting the lines bash's readline accepts, from the guest's serial
- * output. Readline turns off the tty's echo while it edits a line and turns
- * it back on when the line is accepted, just after it switches bracketed paste
- * off (`ESC [?2004l`), so a count that has gone up means keystrokes sent from
- * then on are echoed.
- *
- * A person never types fast enough to notice: in Chromium on an Apple Silicon
- * Mac, from the saved state, echo is back 2.5 to 4 ms after Enter (measured by
- * sending a keystroke on every event-loop turn), as quickly for the first
- * `ruby-0.95` as for `cat`, so only a keystroke sent in the same task as the
- * Enter is lost. Playwright sends a whole line and a Ctrl-D in about 10 ms, so
- * the tests wait for this count before typing more.
- */
-export async function countAcceptedLines(page: Page) {
-  await page.evaluate(() => {
-    const strata = (window as any).strata;
-    strata.acceptedLines = 0;
-    let tail = "";
-    strata.emulator.add_listener("serial0-output-byte", (byte: number) => {
-      tail = (tail + String.fromCharCode(byte)).slice(-8);
-      if (tail === "\x1b[?2004l") strata.acceptedLines++;
-    });
-  });
-}
-
-/** Lines accepted since countAcceptedLines(). */
-export async function acceptedLines(page: Page): Promise<number> {
-  return page.evaluate(() => (window as any).strata.acceptedLines);
 }
