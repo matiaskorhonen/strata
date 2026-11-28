@@ -543,21 +543,23 @@ It's installed to `/opt/ruby/<version>/` with a `ruby-<version>` symlink in
 Dockerfile copies over its root (`COPY --from=rubies . /`), so every
 `ruby-<version>` is on the guest's PATH without any compilers or build
 dependencies in the guest. What each adds to the 9p store, and what its first
-run after a page load fetches (its binary plus the `libm` and `libcrypt` it
-links against, about 450 KiB, or just the binary once another Ruby has run):
+run after a page load fetches, as `pnpm test:e2e` logs it: just the binary,
+since the guest has already loaded `libm`, plus `libcrypt` (about 85 KiB)
+for whichever Ruby runs first (in the tests, 0.49):
 
 | Version | Files | Size | Compressed | First run fetches |
 | --- | --- | --- | --- | --- |
-| 0.49 | 55 | 344 KiB | 112 KiB | 550 KiB |
-| 0.95 | 58 | 434 KiB | 164 KiB | 580 KiB |
-| 1.0-961225 | 79 | 733 KiB | 277 KiB | 605 KiB |
-| 1.2.6 | 136 | 1,290 KiB | 451 KiB | 690 KiB |
-| 1.4.6 | 158 | 1,653 KiB | 570 KiB | 725 KiB |
-| 1.6.8 | 194 | 2,213 KiB | 752 KiB | 760 KiB |
+| 0.49 | 55 | 344 KiB | 112 KiB | 97 KiB (182 KiB with `libcrypt`) |
+| 0.95 | 58 | 434 KiB | 164 KiB | 130 KiB |
+| 1.0-961225 | 79 | 733 KiB | 277 KiB | 156 KiB |
+| 1.2.6 | 136 | 1,290 KiB | 451 KiB | 238 KiB |
+| 1.4.6 | 158 | 1,653 KiB | 570 KiB | 275 KiB |
+| 1.6.8 | 194 | 2,213 KiB | 752 KiB | 312 KiB |
 
 An extension is fetched the first time a script `require`s it (8 KiB for
-1.0's `md5`, 21 KiB for its `socket`), and from 1.2, a library from the
-standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4) the first time a script `require`s it.
+1.0's `md5`, 21 KiB for its `socket`), and from 1.2, so is a file from the
+standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from
+1.4).
 
 ```bash
 pnpm build:ruby

@@ -103,7 +103,8 @@ for (const { version, checks } of loadVersions()) {
   });
 
   test(`Ctrl-C interrupts a busy ${ruby} and returns to the prompt`, async () => {
-    await run(`${ruby} -e ${shellQuote(`${checks.busyLoop}; print "not-interrupted\\n"`)}`);
+    // print with parentheses, since 0.49 can't parse it without.
+    await run(`${ruby} -e ${shellQuote(`${checks.busyLoop}; print("not-interrupted\\n")`)}`);
     // Let it get going, so the interrupt lands in the loop rather than at startup.
     await page.waitForTimeout(2000);
     expect((await screenLines(page)).filter((l) => l.trim()).at(-1)).not.toBe(PROMPT.trimEnd());
