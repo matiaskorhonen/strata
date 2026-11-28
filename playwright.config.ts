@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { noAssetWatchers } from "./tests/support/wrangler.ts";
 
 const port = 5173;
 // Set BASE_URL to run the tests against a server that's already up (the live
@@ -15,6 +16,7 @@ const baseURL = process.env.BASE_URL;
  */
 const wranglerDev = (env: string, workerPort: number) => ({
   command: `pnpm exec wrangler dev --config dist/server/wrangler.json --port ${workerPort} --ip 127.0.0.1 --env-file ${JSON.stringify(resolve(import.meta.dirname, `tests/e2e/network/${env}.env`))} --persist-to .wrangler/e2e-${env} --show-interactive-dev-session=false`,
+  env: noAssetWatchers,
   url: `http://localhost:${workerPort}/vm/`,
   reuseExistingServer: !process.env.CI,
   timeout: 60_000,
