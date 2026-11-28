@@ -34,6 +34,8 @@ nav {
   font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 nav a {
+  flex: none;
+  white-space: nowrap;
   color: #7aa6da;
 }
 nav a::before {
@@ -55,6 +57,20 @@ nav a::before {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* On a phone the status doesn't fit on one line beside the link, and cutting
+   it off hides the part that matters (the size, or why it isn't kept). Let it
+   take two smaller lines instead; 2 × 12px × 1.3 still fits the 2lh strip. */
+@media (max-width: 40rem) {
+  #disk-status {
+    font-size: 12px;
+    white-space: normal;
+    text-align: right;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
 }
 #disk-reset {
   flex: none;
