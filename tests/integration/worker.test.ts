@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fakeDoh } from "../support/doh.ts";
 import { fakeSiteverify, readSiteverifyForm } from "../support/siteverify.ts";
+import { noAssetWatchers } from "../support/wrangler.ts";
 
 // https://developers.cloudflare.com/turnstile/troubleshooting/testing/
 const SITE_KEY_PASS = "1x00000000000000000000AA";
@@ -118,7 +119,7 @@ async function harness(secret = SECRET_PASS, vars: Record<string, string> = {}, 
   const child = spawn(
     join(import.meta.dirname, "../../node_modules/.bin/wrangler"),
     ["dev", "--config", config, "--env-file", envFile, "--ip", "127.0.0.1", "--port", String(port), "--show-interactive-dev-session=false"],
-    { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false" } },
+    { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...noAssetWatchers, WRANGLER_SEND_METRICS: "false" } },
   );
   let log = "";
   child.stdout.on("data", (d) => (log += d));
