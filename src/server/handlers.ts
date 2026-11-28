@@ -2,6 +2,7 @@
 // src/pages/session.ts and src/pages/proxy.ts are thin Astro endpoints around
 // them, and tests/integration/worker.ts runs them without Astro. See
 // "Networking" in the README.
+import { DOH_URL, dohResolver } from "./dns";
 import { parseAllowedHosts } from "./hosts";
 import { MAX_BODY_BYTES, proxyFetch, textResponse } from "./proxy";
 import { readCookie, SESSION_COOKIE, sessionCookie, signSession, verifySession } from "./session";
@@ -32,6 +33,10 @@ export interface Env {
   ALLOWED_HOSTS?: string;
   /** Tests only: JSON map of hostname to the origin to connect to instead. */
   TEST_UPSTREAM_OVERRIDES?: string;
+  /** Tests only: a DNS over HTTPS JSON endpoint to resolve targets with instead of Cloudflare's. */
+  TEST_DOH_URL?: string;
+  /** Tests only: JSON `{"headersMs": n, "bodyMs": n}` to use instead of the proxy's timeouts. */
+  TEST_PROXY_TIMEOUTS?: string;
   /** Tests only: where to check Turnstile tokens instead of Cloudflare's siteverify. */
   TEST_SITEVERIFY_URL?: string;
   PROXY_RATE_LIMIT?: RateLimit;
@@ -125,18 +130,31 @@ export async function handleProxy(request: Request, env: Env): Promise<Response>
   }
 
   const requestUrl = new URL(request.url);
-  let upstreamOverrides: Record<string, string> | undefined;
-  try {
-    if (env.TEST_UPSTREAM_OVERRIDES) upstreamOverrides = JSON.parse(env.TEST_UPSTREAM_OVERRIDES);
-  } catch {
-    console.error("strata: TEST_UPSTREAM_OVERRIDES is not JSON; ignoring it");
-  }
+  const upstreamOverrides = testJson<Record<string, string>>(env, "TEST_UPSTREAM_OVERRIDES");
+  const timeouts = testJson<{ headersMs?: number; bodyMs?: number }>(env, "TEST_PROXY_TIMEOUTS");
   const target = requestUrl.searchParams.get("url");
+  const log = { session: check.session.id.slice(0, 8), method, target };
   const response = await proxyFetch(target, method, request.headers, body, {
     policy: { ownHostname: requestUrl.hostname, allowedHosts: parseAllowedHosts(env.ALLOWED_HOSTS) },
     fetch: (url, init) => fetch(url, init),
+    resolve: dohResolver(env.TEST_DOH_URL || DOH_URL, (url, init) => fetch(url, init)),
+    signal: request.signal,
+    timeouts,
+    onBodyTimeout: () => console.warn("strata proxy: response body timed out", log),
     upstreamOverrides,
   });
-  console.log("strata proxy", { session: check.session.id.slice(0, 8), method, target, status: response.status });
+  console.log("strata proxy", { ...log, status: response.status });
   return response;
+}
+
+/** Parses a test-only JSON var, or undefined if it's unset or not JSON. */
+function testJson<T>(env: Env, name: "TEST_UPSTREAM_OVERRIDES" | "TEST_PROXY_TIMEOUTS"): T | undefined {
+  const value = env[name];
+  if (!value) return undefined;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    console.error(`strata: ${name} is not JSON; ignoring it`);
+    return undefined;
+  }
 }

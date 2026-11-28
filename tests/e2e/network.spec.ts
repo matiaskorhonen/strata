@@ -126,6 +126,8 @@ test("with the allowlist on, an unlisted host fails cleanly and a listed one wor
 test("the guest can't reach local names or the proxy itself", async ({ page }) => {
   await bootWithNetwork(page);
   await runExpecting(page, bashGet("printer.local", "/"), "strata proxy: refused: local names are not proxied");
+  // A public-looking name that resolves to loopback (tests/support/doh.ts).
+  await runExpecting(page, bashGet("rebind.test", "/"), "strata proxy: refused: rebind.test resolves to a non-public address (127.0.0.1)");
   // The page is on localhost, so that's the proxy's own hostname here.
   await runExpecting(page, bashGet("localhost", "/"), "strata proxy: refused: the proxy's own hostname is not proxied");
 });
