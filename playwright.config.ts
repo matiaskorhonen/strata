@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 5173;
@@ -8,10 +9,12 @@ const baseURL = process.env.BASE_URL;
 /**
  * The Worker and assets from `pnpm build` (run it first) under `wrangler dev`,
  * with the settings in tests/e2e/network/<env>.env. (`astro preview` runs the
- * same build but takes its settings only from .dev.vars.)
+ * same build but takes its settings only from .dev.vars.) The env file's path
+ * is absolute: with --config in dist/server/, wrangler reads a relative one
+ * from there and silently ignores it if it's missing.
  */
 const wranglerDev = (env: string, workerPort: number) => ({
-  command: `pnpm exec wrangler dev --config dist/server/wrangler.json --port ${workerPort} --ip 127.0.0.1 --env-file tests/e2e/network/${env}.env --persist-to .wrangler/e2e-${env} --show-interactive-dev-session=false`,
+  command: `pnpm exec wrangler dev --config dist/server/wrangler.json --port ${workerPort} --ip 127.0.0.1 --env-file ${JSON.stringify(resolve(import.meta.dirname, `tests/e2e/network/${env}.env`))} --persist-to .wrangler/e2e-${env} --show-interactive-dev-session=false`,
   url: `http://localhost:${workerPort}/vm/`,
   reuseExistingServer: !process.env.CI,
   timeout: 60_000,

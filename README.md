@@ -559,11 +559,13 @@ the build other settings, run it with `wrangler dev` instead, e.g. with
 Turnstile's test keys as the e2e tests do:
 
 ```bash
-pnpm exec wrangler dev --config dist/server/wrangler.json --env-file tests/e2e/network/open.env
+pnpm exec wrangler dev --config dist/server/wrangler.json --env-file "$PWD/tests/e2e/network/open.env"
 ```
 
-(whose `TEST_UPSTREAM_OVERRIDES` only affects `fixture.test` and `other.test`;
-start `node tests/e2e/network/fixture-server.mjs 8790` for those).
+The env file's path must be absolute: wrangler reads a relative one from
+`dist/server/` and ignores it without a word if it isn't there. Its
+`TEST_UPSTREAM_OVERRIDES` only affects `fixture.test` and `other.test`; start
+`node tests/e2e/network/fixture-server.mjs 8790` for those.
 
 ### Credentials
 
