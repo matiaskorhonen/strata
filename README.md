@@ -249,7 +249,12 @@ playwright.config.ts       Playwright config: astro dev, and the Workers and fix
 
 ## Pinned versions
 
-npm dependencies are locked by `pnpm-lock.yaml`, and Node and pnpm by `.node-version` and `packageManager`. `package.json` uses ranges for everything except v86 and the two pre-1.0 packages, `ghostty-web` and `@webtui/css`. v86 stays exact because the saved state and `v86.lock.json` both depend on its version: the lock file pins the commit the npm package was built from and the checksums of the BIOS images and image tools fetched from it. Ruby tarballs are pinned by SHA-256 in `rubies/versions.json`, the guest and Ruby build base images by digest in `images/debian/Dockerfile` and `rubies/Dockerfile`, and the Python image for the v86 tools by digest in `scripts/build-image.mjs`.
+Besides the lock file, a few things are pinned exactly:
+
+- **v86:** an exact version in `package.json`, because the saved state and `v86.lock.json` depend on it. The lock file pins the commit the npm package was built from and the checksums of the BIOS images and image tools fetched from it.
+- **`ghostty-web` and `@webtui/css`:** exact versions, since they're pre-1.0.
+- **Ruby tarballs:** by SHA-256 in `rubies/versions.json`.
+- **Docker base images:** by digest, in `images/debian/Dockerfile` and `rubies/Dockerfile`, and the Python image for the v86 tools in `scripts/build-image.mjs`.
 
 The guest kernel isn't pinned: it's whatever `linux-image-686` bookworm has at build time.
 
