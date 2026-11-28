@@ -3,13 +3,14 @@ import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.mjs"
 import {
   acceptedLines,
   countAcceptedLines,
+  firstLineOf,
   outputAfter,
   PROMPT,
   screenLines,
   waitForPromptLine,
 } from "./terminal";
 
-// The same three tests for every version in rubies/versions.json, with the
+// The same four tests for every version in rubies/versions.json, with the
 // code and expected output from its "checks". Load the page once and run every
 // test against the same shell, starting from the saved state, where no Ruby
 // has been read from the 9p store yet.
@@ -113,5 +114,20 @@ for (const { version, checks } of loadVersions()) {
     expect((await screenLines(page)).join("\n")).not.toContain("\nnot-interrupted");
     // Killed by SIGINT (128 + 2), unless the version says otherwise.
     expect(await exitStatus()).toBe(String(checks.interruptStatus ?? 130));
+  });
+
+  test(`${ruby} runs a bundled sample from ~/samples/${version}/`, async () => {
+    const { script, args = [], output } = checks.samples[0];
+    // In a subshell, so the next test starts in ~ again.
+    const command = `(cd ~/samples/${version} && ${[ruby, script, ...args.map(shellQuote)].join(" ")})`;
+    const want = lines(output);
+    await run(command);
+    await expect
+      .poll(async () => (await outputAfter(page, `${PROMPT}${command}`)).slice(0, want.length))
+      .toEqual(want);
+    await waitForPromptLine(page);
+    expect(await exitStatus()).toBe("0");
+    // Nothing in it, the directory included, is writable.
+    expect(await firstLineOf(page, `find ~/samples/${version}/ -perm /222 | wc -l`)).toBe("0");
   });
 }
