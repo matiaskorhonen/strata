@@ -125,9 +125,11 @@ The `flat/` files (named by content hash) and Astro's `_astro/` bundles are cach
 
 ### Limits
 
-Workers static assets allows 20,000 files per version on the free plan (100,000 on paid) and 25 MiB per file. `dist/client/` has about 8,200 files, nearly all in `flat/`, and its largest file is the saved state, about 18 MiB. Each Ruby only adds the files that differ from what's already in the store, so the file count grows slowly, but a much larger guest image would need the store moved to R2. `pnpm build:state` fails if the compressed state comes out over 25 MiB (`MAX_ASSET_BYTES` in `src/state.ts`), rather than leave it for `wrangler deploy` to refuse.
+Workers static assets limits how many files a version has and how big each can be, and the site is well inside both. Each deploy also replaces every file at once.
 
-A deploy replaces the whole set of files, so a `flat/` file that a new image no longer contains is gone as soon as the deploy is live. A page loaded just before such a deploy can then fail to read that file. Unchanged files keep their names across builds, so this only affects files that changed in that image rebuild, and reloading the page fixes it.
+- **Files:** 20,000 per version on the free plan (100,000 on paid). `dist/client/` has about 8,200, nearly all in `flat/`. Each Ruby only adds the files that differ from what's already in the store, so the count grows slowly, but a much larger guest image would need the store moved to R2.
+- **File size:** 25 MiB per file. The largest is the saved state, about 18 MiB; `pnpm build:state` fails if it comes out over 25 MiB (`MAX_ASSET_BYTES` in `src/state.ts`), rather than leave it for `wrangler deploy` to refuse.
+- **Removed files:** a deploy replaces the whole set of files, so a page loaded just before a deploy can fail to read a `flat/` file the new image no longer has. Unchanged files keep their names, so this only affects files changed in that rebuild, and reloading the page fixes it.
 
 ### Running it under Workers locally
 
