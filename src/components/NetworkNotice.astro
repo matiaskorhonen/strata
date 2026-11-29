@@ -1,12 +1,13 @@
 ---
 // Turnstile's widget, if it needs a click, and network notices, in a corner
 // of the VM page. network-status.ts shows it.
+import Note from "./Note.astro";
 ---
 
-<aside id="network" hidden aria-live="polite">
+<Note id="network" hidden>
   <div id="turnstile-widget"></div>
   <p id="network-status"></p>
-</aside>
+</Note>
 
 <style>
   #network {
@@ -14,9 +15,6 @@
     bottom: calc(var(--keyboard) + 56px);
     right: 16px;
     z-index: 1;
-  }
-  #network[hidden] {
-    display: none;
   }
   #network-status:empty {
     display: none;

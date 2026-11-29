@@ -1,0 +1,25 @@
+---
+// Over the VM page while files are dragged over it: files-ui.ts puts the class
+// on <body>.
+---
+
+<div class="drop-overlay" aria-hidden="true">Drop files to upload them to ~/work</div>
+
+<style>
+  .drop-overlay {
+    display: none;
+    position: fixed;
+    inset: 8px;
+    place-items: center;
+    border: 2px dashed #7aa6da;
+    border-radius: 6px;
+    background: rgb(16 18 22 / 0.8);
+    color: #d8dee9;
+    font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    pointer-events: none;
+    z-index: 2;
+  }
+  :global(body.dropping) .drop-overlay {
+    display: grid;
+  }
+</style>
