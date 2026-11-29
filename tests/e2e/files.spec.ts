@@ -28,7 +28,7 @@ async function open(page: Page) {
 
 test("uploads and downloads a file, after a restore, and it survives a reload", async () => {
   expect(await bootMode(page)).toBe("state");
-  expect((await screenLines(page)).join("\n")).toContain("download FILE saves one to your computer.");
+  expect((await screenLines(page)).join("\n")).toContain("download FILE saves to your computer.");
 
   const data = randomBytes(3_000_000);
   await upload(page, "data.bin", data);

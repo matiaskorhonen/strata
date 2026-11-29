@@ -217,14 +217,16 @@ public/                    Also the icons and web app manifest
 src/pages/                 The home page, vm/, the 404 page, and the /session and /proxy endpoints
 src/layouts/Base.astro     The <head> every page shares
 src/components/            Figlet art, the list of Rubies and the boot prompt on the home page
-src/styles/global.css      The home page's WebTUI layers and imports, colours and layout
-src/style.css              The VM page's styles
+src/styles/theme.css       WebTUI's colours and font, for every page
+src/styles/global.css      The home page's WebTUI layers and imports, and layout
+src/styles/vm.css          The VM page's styles
 src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.ts
 src/state.ts               Saved-state manifest check
 src/disk.ts                The persistent disk: v86 buffer, IndexedDB store, the one-tab lock (shared with the state build)
-src/disk-status.ts         The disk's line and reset link at the top of the VM page
+src/disk-status.ts         The disk's button and popover at the top of the VM page
+src/ext4.ts                How full the disk is, from its filesystem's metadata
 src/files.ts               File transfers with the guest over a virtio console port (shared with the state build)
 src/files-ui.ts            The upload button, dropping files, saving downloads, and the note on how they're going
 src/keys.ts                The bar of keys over the terminal, for ones the browser keeps or a touch keyboard lacks
@@ -253,3 +255,5 @@ The guest kernel isn't pinned: it's whatever `linux-image-686` bookworm has at b
 To update v86, bump the npm version, set `commit` in `v86.lock.json` to the commit in the package's version string (`npm view v86 version`), and update the checksums.
 
 The guest image is adapted from v86's [`tools/docker/debian`](https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/tools/docker/debian) example.
+
+The icons in the VM page's top bar are from [Memory](https://github.com/Pictogrammers/Memory) by Pictogrammers (`@pictogrammers/memory-svg`), under the Apache License 2.0.

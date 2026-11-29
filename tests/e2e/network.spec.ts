@@ -52,7 +52,7 @@ test.describe("after a restore", () => {
   test("the guest fetches the fixture", async () => {
     expect(await page.evaluate(() => (window as any).turnstile?.strataStub)).toBe(true);
     expect(await bootMode(page)).toBe("state");
-    expect((await screenLines(page)).join("\n")).toContain("The network does plain HTTP only");
+    expect((await screenLines(page)).join("\n")).toContain("Plain HTTP requests are enabled");
     const response = await run(page, bashGet("fixture.test", "/restored"));
     expect(response).toContain("strata fixture: GET /restored");
     // The upstream's cookie stayed out of the guest's view of our origin, and

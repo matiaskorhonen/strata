@@ -29,10 +29,9 @@ describe("welcomeText", () => {
     expect(lines).toContain("Each release's example scripts are in ~/samples/<version>/.");
   });
 
-  it("says where the clock comes from, and stays short", () => {
+  it("stays short", () => {
     const lines = plain(welcomeText([ruby("0.95", "1995-12-21")]));
-    expect(lines.join("\n")).toContain("time zone come from your browser");
-    expect(lines.length).toBeLessThanOrEqual(8);
+    expect(lines.length).toBeLessThanOrEqual(7);
   });
 
   it("says whether files in the disk's mount are kept", () => {
@@ -43,8 +42,8 @@ describe("welcomeText", () => {
     const both = plain(
       welcomeText([ruby("0.95", "1995-12-21")], { network: true, disk: { mount: "~/work", kept: true } }),
     );
-    expect(both).toContain("Drop files on the page to upload them there; download FILE saves one to your computer.");
-    expect(both.length).toBeLessThanOrEqual(11);
+    expect(both).toContain("Drop files on the page to upload them there; download FILE saves to your computer.");
+    expect(both.length).toBeLessThanOrEqual(10);
   });
 
   it("ends each line with CRLF, ready for the terminal", () => {

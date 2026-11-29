@@ -3,33 +3,7 @@
 @import "@webtui/css/base.css";
 @import "@webtui/css/utils/box.css";
 @import "@webtui/css/components/typography.css";
-
-/* The VM's terminal, so the two pages look like one screen: its background,
-   foreground, font and size come from the Terminal options in main.ts, and
-   the accents from libghostty's built-in palette, as the guest's bold red and
-   blue prompt (images/debian/root.bashrc) renders in it. (Not ghostty-web's
-   JS default theme: that palette never reaches the WASM core, which resolves
-   any colour the theme leaves unset from its own defaults.) */
-@layer base {
-  :root {
-    color-scheme: dark;
-    --background0: #101216;
-    --background1: #1c1f25;
-    --background2: #2a2e36;
-    --background3: #3b404a;
-    --foreground0: #d8dee9;
-    --foreground1: #b7bdc8;
-    --foreground2: #8a909b;
-    --box-border-color: var(--background3);
-    --font-family: "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    --font-size: 14px;
-    --line-height: 1.3;
-
-    --blue: #81a2be;
-    --bright-blue: #7aa6da;
-    --red: #cc6666;
-  }
-}
+@import "./theme.css";
 
 body {
   min-height: 100dvh;
@@ -86,7 +60,7 @@ a {
 
 /* Fade between this page and the VM's, which share a background, so going
    to the VM reads as the screen clearing rather than a page load. The VM
-   page (style.css) opts in too; both must. */
+   page (vm.css) opts in too; both must. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
