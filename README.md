@@ -2,7 +2,7 @@
 
 Run Ruby's earliest releases in the browser, from 0.49 (1994) to 1.8.7 (2013), with nothing to install. Each one is built from its original source for 32-bit x86 and runs in a terminal at a root shell, alongside its bundled sample scripts (see [Historic Rubies](#historic-rubies)).
 
-To make that work, the page runs a small Debian guest in [v86](https://github.com/copy/v86), an x86 emulator in WebAssembly, and shows its serial console in a [ghostty-web](https://github.com/coder/ghostty-web) terminal:
+To make that work, the page runs a small Debian guest in [v86](https://github.com/copy/v86), an x86 emulator in WebAssembly, and shows its serial console in a [wterm](https://wterm.dev) terminal:
 
 - **Fast start:** instead of booting Linux, the page restores a snapshot saved at the shell prompt (`state.bin.zst`, about 21 MiB), so it reaches a prompt in a few seconds. If the snapshot doesn't match the image (checked against `state.json`, see `src/state.ts`), or is missing or damaged, it cold boots instead.
 - **Lazy files:** the guest's root filesystem is served over virtio 9p. The page fetches a JSON index up front, and each file only when the guest reads it, so a Ruby is downloaded the first time it runs.
@@ -53,7 +53,7 @@ pnpm dev
 
 which runs `astro dev` on `http://localhost:4321/`: the pages, and the `/session` and `/proxy` endpoints in workerd with the bindings from `wrangler.jsonc` (networking is off until it has the secrets; see [Networking](docs/networking.md)).
 
-Open the printed URL and follow the link to `vm/`; the page restores the saved state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about half a minute). In the browser console, `strata.emulator` and `strata.term` are the v86 and ghostty-web instances, `strata.bootMode` is `"state"` or `"cold"`, `strata.disk` is the persistent disk (`GuestDisk` in `src/disk.ts`), and `strata.files` is the connection for file transfers (`FileChannel` in `src/files.ts`).
+Open the printed URL and follow the link to `vm/`; the page restores the saved state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about half a minute). In the browser console, `strata.emulator` and `strata.term` are the v86 and wterm instances, `strata.bootMode` is `"state"` or `"cold"`, `strata.disk` is the persistent disk (`GuestDisk` in `src/disk.ts`), and `strata.files` is the connection for file transfers (`FileChannel` in `src/files.ts`).
 
 ## How it works
 
@@ -61,7 +61,7 @@ How the page and the guest work together is in [`docs/`](docs/):
 
 - [The control service](docs/control-service.md): how the page talks to the guest over its second serial port.
 - [The guest's clock](docs/clock.md): setting the guest's clock and time zone from the browser, after a restore and on a cold boot.
-- [The terminal](docs/terminal.md): passing the terminal's size to the serial console, typing straight after Enter, and the bar of keys the browser keeps.
+- [The terminal](docs/terminal.md): passing the terminal's size to the serial console, what the terminal is, typing straight after Enter, and the bar of keys the browser keeps.
 - [The persistent disk](docs/persistent-disk.md): `~/work`, kept in IndexedDB.
 - [File transfers](docs/files.md): uploads and downloads, over a virtio console.
 - [Networking](docs/networking.md): the guest's HTTP access through the Worker's proxy, its sessions and checks, and how to set it up.
@@ -72,7 +72,7 @@ How the page and the guest work together is in [`docs/`](docs/):
 pnpm typecheck
 ```
 
-runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers runtime and the bindings in `wrangler.jsonc`; not committed), then `tsc` twice: `tsconfig.json` for the browser code, tests and configs, and `tsconfig.worker.json` for the endpoints and `src/server/` against the Workers runtime, whose globals would clash with the DOM's. `pnpm build` runs it first. `.astro` files aren't type checked yet: `astro check` (`@astrojs/check`) doesn't support TypeScript 7.
+runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers runtime and the bindings in `wrangler.jsonc`; not committed), then `astro check` for the `.astro` files, which `tsc` ignores, and `tsc` twice: `tsconfig.json` for the browser code, tests and configs, and `tsconfig.worker.json` for the endpoints and `src/server/` against the Workers runtime, whose globals would clash with the DOM's. `pnpm build` runs it first. TypeScript is at 6 because `@astrojs/check` doesn't support 7 yet.
 
 ## Tests
 
@@ -112,14 +112,14 @@ The `image` job caches Docker layers and the 9p conversion, so an unchanged gues
 
 ## Deployment
 
-The site is a Worker named `strata` on [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/), live at <https://strata.matias.workers.dev/> on the Matias Korhonen Cloudflare account. It's deployed only from CI, by the `deploy` job on every push to `main` whose `check` and `image` jobs pass.
+The site is a Worker named `strata` on [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/), live at <https://strata.matiaskorhonen.fi/> on the Matias Korhonen Cloudflare account. It's deployed only from CI, by the `deploy` job on every push to `main` whose `check` and `image` jobs pass.
 
 - **What's served:** the files in `dist/client/`, plus Astro's Worker in `dist/server/`, which only runs for what isn't an asset: `/session`, `/proxy` and the 404 page.
 - **What's deployed:** exactly the `dist/` the e2e tests ran against, with `wrangler deploy --config dist/server/wrangler.json`. `astro build` generates that config from `wrangler.jsonc`, so the vars and the rate limit are fixed at build time. For a [Wrangler environment](https://developers.cloudflare.com/workers/wrangler/environments/), set `CLOUDFLARE_ENV` for `astro build`, not `--env` for the deploy.
 - **Uploads:** Wrangler skips files Cloudflare already has (by content hash), so a deploy that doesn't change the image uploads only a few small files.
 - **Going live:** the new version goes live all at once, so a visitor never gets an `fs.json` or state that points at `flat/` files that aren't there yet.
 - **Smoke checks:** after deploying, the job checks the cache headers below with `curl -I` and runs `tests/e2e/boot.spec.ts` against the live site (restore from the saved state, the welcome, the clock, `uname -m`).
-- **Custom domain:** add it as a `routes` entry with `"custom_domain": true` in `wrangler.jsonc` and update `SITE_URL` (below).
+- **Custom domain:** `strata.matiaskorhonen.fi` is a `routes` entry with `"custom_domain": true` in `wrangler.jsonc`, so deploying sets up its DNS record and certificate. It isn't served on `workers.dev`. To add another domain, add it to `routes` and to the Turnstile widget's hostnames (see [Networking](docs/networking.md#setting-it-up)), and update `SITE_URL` (below) and `site` in `astro.config.mjs` if it's the main one.
 
 ### Caching
 
@@ -146,10 +146,10 @@ pnpm preview
 runs the build with `astro preview`, in workerd, on `http://localhost:4321/`, with the same asset handling and `_headers` rules as production, and the Worker. It takes vars and secrets from `.dev.vars`, like `astro dev`. To give the build other settings, run it with `wrangler dev` instead, e.g. with Turnstile's test keys as the e2e tests do:
 
 ```bash
-CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=60000 pnpm exec wrangler dev --config dist/server/wrangler.json --env-file "$PWD/tests/e2e/network/open.env"
+CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=60000 pnpm exec wrangler dev --config dist/server/wrangler.json --infer-origin-from-routes=false --env-file "$PWD/tests/e2e/network/open.env"
 ```
 
-Without the `CHOKIDAR_` variables it fails on macOS with `spawn EBADF`, because there are too many assets to watch (see `tests/support/wrangler.ts`).
+`--infer-origin-from-routes=false` keeps the request's hostname `localhost`; otherwise the Worker sees the custom domain from `wrangler.jsonc`. Without the `CHOKIDAR_` variables it fails on macOS with `spawn EBADF`, because there are too many assets to watch (see `tests/support/wrangler.ts`).
 
 The env file's path must be absolute: wrangler reads a relative one from `dist/server/` and silently ignores it if it isn't there. As with `.dev.vars` (see [In development](docs/networking.md#in-development)), these settings need the fixture server running.
 
@@ -159,9 +159,9 @@ The `deploy` job runs in the `production` GitHub environment and reads:
 
 | Name | Kind | What it is |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Environment secret | A Cloudflare API token with the **Account → Workers Scripts → Edit** permission for the account (the "Edit Cloudflare Workers" template works; add **Zone → Workers Routes → Edit** for the zone if a custom domain is added). |
+| `CLOUDFLARE_API_TOKEN` | Environment secret | A Cloudflare API token with the **Account → Workers Scripts → Edit** permission for the account (the "Edit Cloudflare Workers" template works), and **Zone → Workers Routes → Edit** for `matiaskorhonen.fi`, for the custom domain. |
 | `CLOUDFLARE_ACCOUNT_ID` | Environment secret | The Cloudflare account ID. |
-| `SITE_URL` | Repository or environment variable | The live site's URL, `https://strata.matias.workers.dev/`, for the smoke checks and the environment link. |
+| `SITE_URL` | Repository or environment variable | The live site's URL, `https://strata.matiaskorhonen.fi/`, for the smoke checks and the environment link. |
 
 To set it up: create the `production` environment under the repository's **Settings → Environments** (optionally limited to the `main` branch), add the two secrets to it, and set `SITE_URL`. The Worker's own secrets (`TURNSTILE_SECRET_KEY` and `SESSION_SECRET`) live on Cloudflare, not in GitHub, and survive deploys (see [Networking](docs/networking.md)).
 
@@ -237,7 +237,7 @@ tests/                     Unit, integration and e2e tests, and their shared fix
 Besides the lock file, a few things are pinned exactly:
 
 - **v86:** an exact version in `package.json`, because the saved state and `v86.lock.json` depend on it. The lock file pins the commit the npm package was built from and the checksums of the BIOS images and image tools fetched from it.
-- **`ghostty-web` and `@webtui/css`:** exact versions, since they're pre-1.0.
+- **`@wterm/*` and `@webtui/css`:** exact versions, since they're pre-1.0.
 - **Ruby tarballs:** by SHA-256 in `rubies/versions.toml`.
 - **Docker base images:** by digest, in `images/debian/Dockerfile` and `rubies/Dockerfile`, and the Python image for the v86 tools in `scripts/build-image.mjs`.
 
@@ -247,4 +247,8 @@ To update v86, bump the npm version, set `commit` in `v86.lock.json` to the comm
 
 The guest image is adapted from v86's [`tools/docker/debian`](https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/tools/docker/debian) example.
 
+The terminal is [wterm](https://github.com/vercel-labs/wterm) by Vercel (`@wterm/dom` and `@wterm/ghostty`), under the Apache License 2.0, with [Ghostty](https://github.com/ghostty-org/ghostty)'s terminal emulation (MIT).
+
 The icons in the VM page's top bar are from [Memory](https://github.com/Pictogrammers/Memory) by Pictogrammers (`@pictogrammers/memory-svg`), under the Apache License 2.0.
+
+The icon of the keys bar's button is from [Dinkie Icons](https://github.com/atelier-anchor/dinkie-icons) by atelierAnchor, under the MIT License (`src/icons/dinkie/LICENSE`).

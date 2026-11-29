@@ -1,8 +1,16 @@
 # The terminal
 
+The terminal is [wterm](https://wterm.dev): `@wterm/ghostty` runs libghostty (a separate wasm file), and `@wterm/dom` renders its screen as DOM text, so selection, copying and the browser's find work on what's mounted (the screen and the part of the history near it), and assistive technology has something to read. It keeps 10,000 lines of history. Its colours and font are custom properties on `#terminal` in `src/pages/vm/index.astro`: libghostty's palette rather than wterm's own, which the home page's accents match.
+
+Three things wterm does are worked around in `src/main.ts`:
+
+- It sends Shift+Enter as `CSI 13;2u`, which the guest's programs don't ask for, so the page sends Enter.
+- It takes Option on a Mac for Meta, and sends `ESC [` for the `[` that many layouts type with Option. The page has the browser type the character instead, so Option isn't Meta on a Mac (the keys bar has Alt).
+- Selecting text takes the focus from its textarea, so the page puts it back (and passes on the key) when something is typed.
+
 ## Its size
 
-The terminal fills the window, less the home page's margins, and ghostty-web's `FitAddon` refits its grid whenever the window changes size. The guest's shell is on a serial port, though, which has no way to learn that size: left alone, `/dev/ttyS0` has no window size set and programs wrap at a width that has nothing to do with the window. So the page also sends `size <cols> <rows>` (`sizeLine()` in `src/guest.ts`) to [`strata-control`](control-service.md) on the control port, which runs `stty -F /dev/ttyS0 cols <cols> rows <rows>`. That sets the console's window size and sends `SIGWINCH` to whatever is in the foreground, so readline and full-screen programs redraw for it. The service doesn't answer, and ignores anything but two whole numbers from 1 to 999.
+The terminal fills the window, less the home page's margins, and wterm refits its grid whenever the window changes size. The guest's shell is on a serial port, though, which has no way to learn that size: left alone, `/dev/ttyS0` has no window size set and programs wrap at a width that has nothing to do with the window. So the page also sends `size <cols> <rows>` (`sizeLine()` in `src/guest.ts`) to [`strata-control`](control-service.md) on the control port, which runs `stty -F /dev/ttyS0 cols <cols> rows <rows>`. That sets the console's window size and sends `SIGWINCH` to whatever is in the foreground, so readline and full-screen programs redraw for it. The service doesn't answer, and ignores anything but two whole numbers from 1 to 999.
 
 The page sends it once the clock is set (so the service is known to be listening, and before `net up`, which can hold the port for up to 30 s), then 100 ms after each refit, skipping a size it has already sent. Lines already on the screen aren't rewrapped when the window narrows.
 
@@ -15,14 +23,15 @@ Readline turns off the tty's echo while it edits a line, so keystrokes that arri
 Some keys never reach the guest from the keyboard:
 
 - Browsers keep a few shortcuts for themselves, and a page can't take them over: on Windows and Linux, Ctrl+W, Ctrl+N and Ctrl+T among them (on a Mac those are Cmd, and Ctrl gets through).
-- ghostty-web 0.4.0 leaves Ctrl+V to paste, drops Alt (Alt+F sends `f`), and sends Ctrl+[, Ctrl+I and Ctrl+M as `CSI u` sequences, which the guest's programs don't ask for. It's the same in Chromium, Firefox and WebKit (measured with Playwright, which bypasses the browser's own shortcuts). It sends the other Ctrl+letter keys as it should.
+- wterm 0.6.1 leaves Ctrl+V to paste, even on a Mac ([vercel-labs/wterm#267](https://github.com/vercel-labs/wterm/issues/267)). On a Mac, Option types characters (see above), so it isn't Meta.
+- After Esc, wterm leaves Tab and Shift+Tab to the browser, so that there's a way out of the terminal from the keyboard.
 - Touch keyboards have no Esc, Tab, Ctrl, Alt or arrows.
 
-So there's a bar of keys floating in the strip below the terminal (`src/keys.ts`), opened with the button at the bottom right. Whether it's open is remembered; on touch screens it starts out open, with more keys. Its buttons send their bytes the way typing does. **Ctrl** and **Alt** stay down for the next key, from the keyboard or the bar, so any combination can be sent: Ctrl then `[`, or Alt then `f`. They don't apply to pastes, or to what the terminal answers when a program queries it.
+So there's a bar of keys floating in the strip below the terminal (`src/components/KeysBar.astro` and `src/keys.ts`), opened with the button at the bottom right. Whether it's open is remembered; on touch screens it starts out open, with more keys. Its buttons send their bytes the way typing does. **Ctrl** and **Alt** stay down for the next key, from the keyboard or the bar, so any combination can be sent: Ctrl then `[`, or Alt then `f`. They don't apply to pastes, or to what the terminal answers when a program queries it.
 
-Pressing a button leaves the focus in the terminal (or puts it back). The terminal takes Tab, so **Shift+F6** is how to get to the bar without a mouse; from there, the arrow keys move along it, and Esc or Shift+F6 goes back.
+Pressing a button leaves the focus in the terminal (or puts it back). The terminal takes Tab (except after Esc), so **Shift+F6** is how to get to the bar without a mouse; from there, the arrow keys move along it, and Esc or Shift+F6 goes back.
 
-On-screen keyboards shrink the visual viewport but not the layout viewport that fixed elements are in, so the page keeps the covered height in `--keyboard`, and the bar and the terminal's bottom stay above it.
+On-screen keyboards shrink the visual viewport but not the layout viewport that fixed elements are in, so the page keeps the covered height in `--keyboard`, and the bar and the terminal's bottom stay above it. (wterm refits around the keyboard too, but only counts what's covered of its element, which is then nothing.)
 
 The bar is ported from [unkernel](https://github.com/pithings/unkernel)'s (MIT; its notice is in `src/keys.ts`).
 

@@ -1,0 +1,32 @@
+---
+// The notes at the top right of the VM page, below its top bar.
+import Note from "./Note.astro";
+
+type Props = Record<string, never>;
+---
+
+<div id="notes">
+  {/* The disk's status in words, shown for a while when there's a problem. The rest of the time, only screen readers get it (disk-status.ts). */}
+  <Note id="disk-status" class="visually-hidden" />
+  {/* How file transfers are going (files-ui.ts). */}
+  <Note id="files" hidden />
+</div>
+
+<style>
+  #notes {
+    position: fixed;
+    /* The nav's, so 2lh is its height. */
+    font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    top: calc(2lh + 8px);
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    z-index: 1;
+  }
+  #files,
+  #disk-status {
+    overflow-wrap: anywhere;
+  }
+</style>

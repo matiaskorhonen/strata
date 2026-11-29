@@ -2,43 +2,43 @@
 // The VM's terminal. main.ts does the rest.
 import "@fontsource/monaspace-neon/400-italic.css";
 import "@fontsource/monaspace-neon/700-italic.css";
+import "@wterm/dom/src/terminal.css";
+import DropOverlay from "../../components/DropOverlay.astro";
 import KeysBar from "../../components/KeysBar.astro";
+import NetworkNotice from "../../components/NetworkNotice.astro";
+import Notes from "../../components/Notes.astro";
 import TopNav from "../../components/TopNav.astro";
 import Base from "../../layouts/Base.astro";
 ---
 
-<Base title="Strata VM">
+<Base
+  title="Strata VM"
+  description="A root shell on a 32-bit x86 Debian guest with historic Rubies, running in your browser."
+  noindex
+>
   <TopNav />
   <div id="terminal"></div>
   <KeysBar />
-  <div id="notes">
-    <!-- The disk's status in words, shown for a while when there's a problem.
-         The rest of the time, only screen readers get it. -->
-    <aside id="disk-status" class="visually-hidden" aria-live="polite"></aside>
-    <!-- How file transfers are going. -->
-    <aside id="files" hidden aria-live="polite"></aside>
-  </div>
-  <!-- Turnstile's widget, if it needs a click, and network notices. -->
-  <aside id="network" hidden aria-live="polite">
-    <div id="turnstile-widget"></div>
-    <p id="network-status"></p>
-  </aside>
+  <Notes />
+  <NetworkNotice />
+  <DropOverlay />
   <script>
     import "../../main.ts";
   </script>
 </Base>
 
 <style is:global>
-  /* Global, since it's for the whole page, and for what the scripts and
-     components put in it. */
+  /* Global, since it's for the whole page: what the components share, and the
+     terminal, which wterm fills in. */
 
   :root {
     /* How much of the page's bottom an on-screen keyboard covers (src/keys.ts). */
     --keyboard: 0px;
-    /* The strip below the terminal, which the keys bar floats in. */
-    --bottom-strip: 2lh;
+    /* The strip below the terminal, which the keys bar floats in: its 28px
+       keys, 2ch from the bottom as from the right, and a gap above them. */
+    --bottom-strip: calc(2ch + 28px + 4px);
   }
-  /* Keys big enough to tap need more than the 2lh. */
+  /* Keys big enough to tap need more. */
   @media (pointer: coarse) {
     :root {
       --bottom-strip: 56px;
@@ -52,14 +52,45 @@ import Base from "../../layouts/Base.astro";
     position: fixed;
     /* The home page's padding (global.css: 2lh by 2ch), so the terminal's
        first line lands where the home page's text starts. The font and line
-       height are the home page's, so lh and ch here are its lh and ch. */
-    font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    inset: 2lh 2ch calc(var(--keyboard) + var(--bottom-strip));
-    /* ghostty-web makes this element contenteditable to receive input, and
-       Safari then draws its own caret the full height of the canvas inside.
-       The terminal draws its own cursor, so hide the native one. */
-    caret-color: transparent;
-    outline: none;
+       height are the home page's, so lh and ch here are its lh and ch. The
+       sides are padding so that the scrollbar is at the window's edge. The
+       top is in whole pixels, or Firefox jitters the text as it scrolls
+       (https://github.com/vercel-labs/wterm/issues/293). */
+    inset: round(2lh, 1px) 0 calc(var(--keyboard) + round(var(--bottom-strip), 1px));
+    padding: 0 2ch;
+    /* Where scrollbars take up space, keep it free from the start, so the grid
+       doesn't narrow once there's something to scroll to. */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    border-radius: 0;
+    box-shadow: none;
+
+    --term-font-family: var(--font-family);
+    --term-font-size: var(--font-size);
+    --term-line-height: var(--line-height);
+    /* The line height, in whole pixels. */
+    --term-row-height: 18px;
+
+    --term-fg: var(--foreground0);
+    --term-bg: var(--background0);
+    --term-cursor: #ffffff;
+    /* libghostty's own palette, rather than wterm's. */
+    --term-color-0: #1d1f21;
+    --term-color-1: var(--red);
+    --term-color-2: #b5bd68;
+    --term-color-3: var(--yellow);
+    --term-color-4: var(--blue);
+    --term-color-5: #b294bb;
+    --term-color-6: #8abeb7;
+    --term-color-7: #c5c8c6;
+    --term-color-8: #666666;
+    --term-color-9: #d54e53;
+    --term-color-10: #b9ca4a;
+    --term-color-11: #e7c547;
+    --term-color-12: var(--bright-blue);
+    --term-color-13: #c397d8;
+    --term-color-14: #70c0b1;
+    --term-color-15: #eaeaea;
   }
   .visually-hidden {
     position: absolute;
@@ -69,70 +100,5 @@ import Base from "../../layouts/Base.astro";
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  /* Files being dragged over the page. */
-  body.dropping::after {
-    content: "Drop files to upload them to ~/work";
-    position: fixed;
-    inset: 8px;
-    display: grid;
-    place-items: center;
-    border: 2px dashed #7aa6da;
-    border-radius: 6px;
-    background: rgb(16 18 22 / 0.8);
-    color: #d8dee9;
-    font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    pointer-events: none;
-    z-index: 2;
-  }
-  #notes {
-    position: fixed;
-    /* The nav's, so 2lh is its height. */
-    font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    top: calc(2lh + 8px);
-    right: 16px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-    z-index: 1;
-  }
-  #files,
-  #disk-status {
-    overflow-wrap: anywhere;
-  }
-  #network {
-    position: fixed;
-    bottom: calc(var(--keyboard) + 56px);
-    right: 16px;
-    z-index: 1;
-  }
-  #files,
-  #network,
-  #disk-status:not(.visually-hidden) {
-    max-width: min(360px, calc(100vw - 32px));
-    box-sizing: border-box;
-    padding: 12px;
-    border: 1px solid #3b4252;
-    border-radius: 6px;
-    background: #1b1f26;
-    color: #d8dee9;
-    font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
-  }
-  #files[hidden],
-  #network[hidden] {
-    display: none;
-  }
-  #network-status:empty {
-    display: none;
-  }
-  #network-status {
-    margin: 0;
-    /* The note's, not WebTUI's for paragraphs. */
-    font: inherit;
-    color: inherit;
-  }
-  #turnstile-widget:not(:empty) + #network-status:not(:empty) {
-    margin-top: 8px;
   }
 </style>

@@ -1,0 +1,33 @@
+---
+// Turnstile's widget, if it needs a click, and network notices, in a corner
+// of the VM page. network-status.ts shows it.
+import Note from "./Note.astro";
+
+type Props = Record<string, never>;
+---
+
+<Note id="network" hidden>
+  <div id="turnstile-widget"></div>
+  <p id="network-status"></p>
+</Note>
+
+<style>
+  #network {
+    position: fixed;
+    bottom: calc(var(--keyboard) + 56px);
+    right: 16px;
+    z-index: 1;
+  }
+  #network-status:empty {
+    display: none;
+  }
+  #network-status {
+    margin: 0;
+    /* The note's, not WebTUI's for paragraphs. */
+    font: inherit;
+    color: inherit;
+  }
+  #turnstile-widget:not(:empty) + #network-status:not(:empty) {
+    margin-top: 8px;
+  }
+</style>

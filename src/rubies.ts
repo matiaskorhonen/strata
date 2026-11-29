@@ -38,7 +38,7 @@ export function welcomeText(
   const width = Math.max(...sorted.map((r) => rubyCommand(r.version).length));
   const newest = sorted.at(-1)!;
   const lines = [
-    "Historic Rubies, built for 32-bit x86 and running in your browser:",
+    "Historic Rubies, running in your browser:",
     ...sorted.map((r) => `  ${BOLD(rubyCommand(r.version).padEnd(width))}  ${DIM(`released ${r.released}`)}`),
     `Try: ${BOLD(`${rubyCommand(newest.version)} -e ${shellQuote(newest.checks.oneLiner.code)}`)}`,
     `Each release's example scripts are in ${BOLD("~/samples/<version>/")}.`,

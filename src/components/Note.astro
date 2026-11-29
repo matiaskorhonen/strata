@@ -1,0 +1,24 @@
+---
+// A note in a corner of the VM page, announced when its text changes.
+import type { HTMLAttributes } from "astro/types";
+
+type Props = HTMLAttributes<"aside">;
+---
+
+<aside aria-live="polite" {...Astro.props}><slot /></aside>
+
+<style>
+  aside:not(.visually-hidden) {
+    max-width: min(360px, calc(100vw - 32px));
+    box-sizing: border-box;
+    padding: 12px;
+    border: 1px solid #3b4252;
+    border-radius: 6px;
+    background: #1b1f26;
+    color: #d8dee9;
+    font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+  }
+  aside[hidden] {
+    display: none;
+  }
+</style>

@@ -1,8 +1,8 @@
 // The browser code, the tests and the configs. The endpoints in src/pages/
 // run in workerd and are checked by tsconfig.worker.json instead, whose
 // runtime types (from `wrangler types`) would clash with the DOM's.
-// `.astro` files aren't type checked: @astrojs/check doesn't support
-// TypeScript 7 yet.
+// `astro check` checks the `.astro` files, which tsc ignores. It's why this is
+// TypeScript 6: @astrojs/check doesn't support 7 yet.
 {
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {

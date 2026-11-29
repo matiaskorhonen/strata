@@ -12,10 +12,12 @@ const baseURL = process.env.BASE_URL;
  * with the settings in tests/e2e/network/<env>.env. (`astro preview` runs the
  * same build but takes its settings only from .dev.vars.) The env file's path
  * is absolute: with --config in dist/server/, wrangler reads a relative one
- * from there and silently ignores it if it's missing.
+ * from there and silently ignores it if it's missing. Without
+ * --infer-origin-from-routes=false, the Worker would see every request as one
+ * to the custom domain in wrangler.jsonc.
  */
 const wranglerDev = (env: string, workerPort: number) => ({
-  command: `pnpm exec wrangler dev --config dist/server/wrangler.json --port ${workerPort} --ip 127.0.0.1 --env-file ${JSON.stringify(resolve(import.meta.dirname, `tests/e2e/network/${env}.env`))} --persist-to .wrangler/e2e-${env} --show-interactive-dev-session=false`,
+  command: `pnpm exec wrangler dev --config dist/server/wrangler.json --port ${workerPort} --ip 127.0.0.1 --infer-origin-from-routes=false --env-file ${JSON.stringify(resolve(import.meta.dirname, `tests/e2e/network/${env}.env`))} --persist-to .wrangler/e2e-${env} --show-interactive-dev-session=false`,
   env: noAssetWatchers,
   url: `http://localhost:${workerPort}/vm/`,
   reuseExistingServer: !process.env.CI,

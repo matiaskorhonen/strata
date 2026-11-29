@@ -1,22 +1,15 @@
 ---
 // The VM page's top bar: the way home, the disk's status and the upload button.
-import Upload from "@pictogrammers/memory-svg/svg/upload.svg";
 import DiskStatus from "./DiskStatus.astro";
+import UploadButton from "./UploadButton.astro";
+
+type Props = Record<string, never>;
 ---
 
 <nav aria-label="Site">
   <a href="../">home</a>
   <DiskStatus />
-  <button
-    id="upload"
-    type="button"
-    hidden
-    aria-label="Upload files to ~/work"
-    title="Upload files to ~/work (or drop them on the page)"
-  >
-    <Upload aria-hidden="true" />
-  </button>
-  <input id="upload-input" type="file" multiple hidden />
+  <UploadButton />
 </nav>
 
 <style>
@@ -54,30 +47,5 @@ import DiskStatus from "./DiskStatus.astro";
     width: 22px;
     height: 22px;
     shape-rendering: crispEdges;
-  }
-  #upload {
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 2lh;
-    margin-left: 1ch;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: #7aa6da;
-    cursor: pointer;
-  }
-  #upload:hover {
-    color: #d8dee9;
-  }
-  #upload[hidden] {
-    display: none;
-  }
-  /* #disk's margin (DiskStatus.astro) puts both at the right, or this one
-     alone while it's hidden. */
-  :global(#disk[hidden]) + #upload {
-    margin-left: auto;
   }
 </style>

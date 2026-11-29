@@ -46,8 +46,8 @@ test("the bar opens from its button, and that's remembered", async () => {
 
 test("the bar doesn't cover the terminal", async () => {
   const bar = (await page.locator("#keys").boundingBox())!;
-  const canvas = (await page.locator("#terminal canvas").boundingBox())!;
-  expect(bar.y).toBeGreaterThanOrEqual(canvas.y + canvas.height);
+  const terminal = (await page.locator("#terminal").boundingBox())!;
+  expect(bar.y).toBeGreaterThanOrEqual(terminal.y + terminal.height);
   expect(bar.y + bar.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
@@ -78,6 +78,15 @@ test("Ctrl and Alt apply to the next key typed, and no more", async () => {
     await page.keyboard.type("gh");
   });
   expect(got).toBe("17 78 1b 66 62 61 1b 07 68");
+});
+
+test("keys typed with modifiers reach the guest as terminals send them", async () => {
+  const got = await bytes(12, async () => {
+    for (const name of ["Alt+b", "Alt+f", "Control+[", "Control+i", "Control+m", "Control+Space", "Shift+Tab", "Shift+Enter"]) {
+      await page.keyboard.press(name);
+    }
+  });
+  expect(got).toBe("1b 62 1b 66 1b 09 0d 00 1b 5b 5a 0d");
 });
 
 test("the bar can be used from the keyboard", async () => {
@@ -141,6 +150,25 @@ test("Ctrl+W cuts in mg", async () => {
   expect(await run(page, "cat /tmp/search.txt")).toBe("two\nxthree\n");
 });
 
+test("on a Mac, characters typed with Option reach the guest as they are", async ({ browser }) => {
+  // Its own boot: the page looks at the platform as it loads.
+  await page.close();
+  page = await browser.newPage();
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+  await openVM(page);
+  const got = await bytes(9, async () => {
+    const cdp = await page.context().newCDPSession(page);
+    for (const [key, code] of [["[", "Digit8"], ["|", "Digit7"], ["@", "KeyL"], ["∫", "KeyB"]]) {
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 1, key, code, text: key });
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 1, key, code });
+    }
+    // Where Option types nothing else, it's still Meta.
+    await page.keyboard.press("Alt+b");
+    await page.keyboard.type("x");
+  });
+  expect(got).toBe("5b 7c 40 e2 88 ab 1b 62 78");
+});
+
 test("on a touch screen, the bar starts open and tapping sends arrows", async ({ browser }) => {
   // Its own boot: the pointer is the context's.
   await page.close();
@@ -149,11 +177,11 @@ test("on a touch screen, the bar starts open and tapping sends arrows", async ({
   await expect(key("Ctrl+W")).toBeVisible();
   // One row, within the screen, below the terminal.
   const bar = (await page.locator("#keys").boundingBox())!;
-  const canvas = (await page.locator("#terminal canvas").boundingBox())!;
+  const terminal = (await page.locator("#terminal").boundingBox())!;
   expect(bar.height).toBeLessThanOrEqual(40);
   expect(bar.x).toBeGreaterThanOrEqual(0);
   expect(bar.x + bar.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  expect(bar.y).toBeGreaterThanOrEqual(canvas.y + canvas.height);
+  expect(bar.y).toBeGreaterThanOrEqual(terminal.y + terminal.height);
   const got = await bytes(10, async () => {
     await key("Escape").tap();
     await key("Left").tap();

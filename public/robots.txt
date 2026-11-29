@@ -1,0 +1,4 @@
+# Crawlers may fetch everything. The VM page has to be fetched for its noindex
+# (src/pages/vm/index.astro) and its Open Graph metadata to be seen.
+User-agent: *
+Disallow:
