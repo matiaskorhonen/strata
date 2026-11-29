@@ -205,7 +205,7 @@ images/debian/sysctl/      Guest sysctls
 rubies/                    The historic Rubies: their definitions and how they're built
 rubies/patches/<version>/  Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state, Ruby and icon build scripts
-icons/                     Icon and Open Graph image sources that aren't served themselves
+icons/                     Icon sources that aren't served themselves
 public/                    Static files served as they are, and where the built guest image goes
 src/                       The VM page's client code
 src/pages/                 Astro pages and the Worker's endpoints
