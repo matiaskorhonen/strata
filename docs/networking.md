@@ -55,7 +55,7 @@ The image has `systemd-networkd` (part of bookworm's `systemd`) configured to DH
 
 ## Setting it up
 
-The Turnstile widget is `strata` on the Cloudflare account (managed mode, hostname `strata.matias.workers.dev`; add a custom domain there too if one is added), and its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc`. The Worker also needs two secrets, the widget's secret key (from the widget's settings in the dashboard) and a random session key:
+The Turnstile widget is `strata` on the Cloudflare account (managed mode, hostname `strata.matiaskorhonen.fi`), and its site key is `TURNSTILE_SITE_KEY` in `wrangler.jsonc`. The Worker also needs two secrets, the widget's secret key (from the widget's settings in the dashboard) and a random session key:
 
 ```bash
 pnpm exec wrangler secret put TURNSTILE_SECRET_KEY

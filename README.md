@@ -112,14 +112,14 @@ The `image` job caches Docker layers and the 9p conversion, so an unchanged gues
 
 ## Deployment
 
-The site is a Worker named `strata` on [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/), live at <https://strata.matias.workers.dev/> on the Matias Korhonen Cloudflare account. It's deployed only from CI, by the `deploy` job on every push to `main` whose `check` and `image` jobs pass.
+The site is a Worker named `strata` on [Cloudflare Workers static assets](https://developers.cloudflare.com/workers/static-assets/), live at <https://strata.matiaskorhonen.fi/> on the Matias Korhonen Cloudflare account. It's deployed only from CI, by the `deploy` job on every push to `main` whose `check` and `image` jobs pass.
 
 - **What's served:** the files in `dist/client/`, plus Astro's Worker in `dist/server/`, which only runs for what isn't an asset: `/session`, `/proxy` and the 404 page.
 - **What's deployed:** exactly the `dist/` the e2e tests ran against, with `wrangler deploy --config dist/server/wrangler.json`. `astro build` generates that config from `wrangler.jsonc`, so the vars and the rate limit are fixed at build time. For a [Wrangler environment](https://developers.cloudflare.com/workers/wrangler/environments/), set `CLOUDFLARE_ENV` for `astro build`, not `--env` for the deploy.
 - **Uploads:** Wrangler skips files Cloudflare already has (by content hash), so a deploy that doesn't change the image uploads only a few small files.
 - **Going live:** the new version goes live all at once, so a visitor never gets an `fs.json` or state that points at `flat/` files that aren't there yet.
 - **Smoke checks:** after deploying, the job checks the cache headers below with `curl -I` and runs `tests/e2e/boot.spec.ts` against the live site (restore from the saved state, the welcome, the clock, `uname -m`).
-- **Custom domain:** add it as a `routes` entry with `"custom_domain": true` in `wrangler.jsonc` and update `SITE_URL` (below).
+- **Custom domain:** `strata.matiaskorhonen.fi` is a `routes` entry with `"custom_domain": true` in `wrangler.jsonc`, so deploying sets up its DNS record and certificate. It isn't served on `workers.dev`. To add another domain, add it to `routes` and to the Turnstile widget's hostnames (see [Networking](docs/networking.md#setting-it-up)), and update `SITE_URL` (below) if it's the main one.
 
 ### Caching
 
@@ -159,9 +159,9 @@ The `deploy` job runs in the `production` GitHub environment and reads:
 
 | Name | Kind | What it is |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Environment secret | A Cloudflare API token with the **Account → Workers Scripts → Edit** permission for the account (the "Edit Cloudflare Workers" template works; add **Zone → Workers Routes → Edit** for the zone if a custom domain is added). |
+| `CLOUDFLARE_API_TOKEN` | Environment secret | A Cloudflare API token with the **Account → Workers Scripts → Edit** permission for the account (the "Edit Cloudflare Workers" template works), and **Zone → Workers Routes → Edit** for `matiaskorhonen.fi`, for the custom domain. |
 | `CLOUDFLARE_ACCOUNT_ID` | Environment secret | The Cloudflare account ID. |
-| `SITE_URL` | Repository or environment variable | The live site's URL, `https://strata.matias.workers.dev/`, for the smoke checks and the environment link. |
+| `SITE_URL` | Repository or environment variable | The live site's URL, `https://strata.matiaskorhonen.fi/`, for the smoke checks and the environment link. |
 
 To set it up: create the `production` environment under the repository's **Settings → Environments** (optionally limited to the `main` branch), add the two secrets to it, and set `SITE_URL`. The Worker's own secrets (`TURNSTILE_SECRET_KEY` and `SESSION_SECRET`) live on Cloudflare, not in GitHub, and survive deploys (see [Networking](docs/networking.md)).
 

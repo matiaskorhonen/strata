@@ -27,10 +27,10 @@
     "not_found_handling": "none"
   },
   "vars": {
-    // The public site key of the "strata" Turnstile widget (managed mode,
-    // strata.matias.workers.dev). Networking stays off (GET /session answers
-    // 503) until the TURNSTILE_SECRET_KEY and SESSION_SECRET secrets are set
-    // too. Add any custom domain to the widget's hostnames as well.
+    // The public site key of the "strata" Turnstile widget (managed mode).
+    // Networking stays off (GET /session answers 503) until the
+    // TURNSTILE_SECRET_KEY and SESSION_SECRET secrets are set too. The
+    // custom domain (below) has to be one of the widget's hostnames.
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGWNo4YUVKHj9zUP",
     // Optional allowlist of upstream hostnames, separated by commas. Empty
     // (the default) allows any public host.
@@ -40,9 +40,8 @@
   // count 1, other methods 5.
   "ratelimits": [{ "name": "PROXY_RATE_LIMIT", "namespace_id": "2101", "simple": { "limit": 120, "period": 60 } }],
   "observability": { "enabled": true },
-  // Served on <name>.<subdomain>.workers.dev until a custom domain is chosen;
-  // then add it here, e.g.
-  // "routes": [{ "pattern": "strata.example.com", "custom_domain": true }],
-  "workers_dev": true,
+  // Deploying creates the custom domain's DNS record and certificate.
+  "routes": [{ "pattern": "strata.matiaskorhonen.fi", "custom_domain": true }],
+  "workers_dev": false,
   "preview_urls": false
 }
