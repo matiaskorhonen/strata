@@ -196,48 +196,26 @@ How to add a version, the build settings every version shares and what each one 
 ## Layout
 
 ```
-images/<name>/Dockerfile   Guest images (one directory per image)
-images/debian/control/     Guest service the page drives over the second serial port: clock, zone, network, terminal size, disk
-images/debian/files/       Guest service for file transfers with the page, and the download command
+images/<name>/             Guest images (one directory per image)
+images/debian/control/     Guest service the page drives over the second serial port
+images/debian/files/       Guest service for file transfers with the page
 images/debian/console/     Guest service that keeps kernel messages off the shell's serial console
-images/debian/network/     systemd-networkd config for the guest's NIC, brought up on "net up"
-images/debian/sysctl/      Guest sysctls: the soft-lockup detector is off (false alarms after a tab has been in the background)
-images/debian/root.bashrc  root's shell settings in the guest
-rubies/Dockerfile          Builds one historic Ruby for i386 (copied into the guest by build:image)
-rubies/versions.toml       Pinned Ruby tarballs, test data, notes and patch descriptions
-rubies/README.md           Adding a Ruby, the versions.toml fields, shared build settings, and sizes
+images/debian/network/     Network config for the guest's NIC
+images/debian/sysctl/      Guest sysctls
+rubies/                    The historic Rubies: their definitions and how they're built
 rubies/patches/<version>/  Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state, Ruby and icon build scripts
-icons/                     The maskable icon's source (the main one is public/icon.svg), for scripts/build-icons.sh
-.github/workflows/ci.yml   CI: unit tests, image build, e2e tests and deployment
-astro.config.mjs           Astro config: the Cloudflare adapter, and the Vite settings for v86
-wrangler.jsonc             Cloudflare Workers config (vars, the rate limit; astro build generates the deployable one)
-public/_headers            Cache headers for Workers static assets
-public/                    Also the icons and web app manifest
-src/pages/                 The home page, vm/ (with its styles), the 404 page, and the /session and /proxy endpoints
-src/layouts/Base.astro     The <head> and global styles every page shares
-src/components/            The home page's Figlet art, list of Rubies and boot prompt, and the VM page's top bar, disk status and keys bar
-src/styles/theme.css       WebTUI's colours and font, for every page
-src/styles/global.css      WebTUI's layers and imports, and layout, for every page
-src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
-src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
-src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.ts
-src/state.ts               Saved-state manifest check
-src/disk.ts                The persistent disk: v86 buffer, IndexedDB store, the one-tab lock (shared with the state build)
-src/disk-status.ts         The disk's button and popover at the top of the VM page
-src/ext4.ts                How full the disk is, from its filesystem's metadata
-src/files.ts               File transfers with the guest over a virtio console port (shared with the state build)
-src/files-ui.ts            The upload button, dropping files, saving downloads, and the note on how they're going
-src/keys.ts                The bar of keys over the terminal, for ones the browser keeps or a touch keyboard lacks
-src/boot.ts                Chooses between restoring the saved state and a cold boot
-src/serial-batcher.ts      Batches serial output into one terminal write per frame
-src/network.ts             Turnstile, the session cookie and its renewal, on the page
-src/main.ts                Wires v86's first serial port to ghostty-web, sends the clock, prints the welcome
-v86.lock.json              Pinned v86 commit and checksums of fetched files
-docs/                      How the page and the guest work together: control service, clock, terminal, disk, file transfers, networking
+icons/                     Icon sources that aren't served themselves
+public/                    Static files served as they are, and where the built guest image goes
+src/                       The VM page's client code
+src/pages/                 Astro pages and the Worker's endpoints
+src/layouts/               What every page shares
+src/components/            Astro components the pages are made of
+src/styles/                Global styles and the theme
+src/server/                What the Worker's endpoints do
+docs/                      How the page and the guest work together
 tests/                     Unit, integration and e2e tests, and their shared fixtures (support/)
-vitest.config.ts           Vitest config for the unit and integration tests
-playwright.config.ts       Playwright config: astro dev, and the Workers and fixture server for the network tests
+.github/workflows/         CI and deployment
 ```
 
 ## Pinned versions

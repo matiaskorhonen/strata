@@ -1,3 +1,10 @@
+// What the page and the state builder (scripts/build-state.mjs) both need to
+// know about a guest: its definition, the v86 options for its machine, and
+// talking to it over its control port and shell prompt.
+//
+// The Node build script loads this module directly, so it imports nothing (no
+// path aliases or Vite-only modules).
+
 /** Everything the page needs to boot one guest image built by `pnpm build:image`. */
 export interface GuestConfig {
   /** Directory name under `public/images/`, matching `images/<name>/`. */

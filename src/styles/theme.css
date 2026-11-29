@@ -1,4 +1,4 @@
-/* WebTUI's theme, for both pages. */
+/* WebTUI's theme, for every page. */
 /* The VM's terminal, so the two pages look like one screen: its background,
    foreground, font and size come from the Terminal options in main.ts, and
    the accents from libghostty's built-in palette, as the guest's bold red and

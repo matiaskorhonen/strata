@@ -1,3 +1,5 @@
+/* Styles for every page: WebTUI's layers and the parts of it in use, and the
+   layout the pages share. The colours and font are in theme.css. */
 @layer base, utils, components;
 
 @import "@webtui/css/base.css";

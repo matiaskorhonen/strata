@@ -1,3 +1,7 @@
+// The VM page's entry point: boots the guest in v86, connects its first serial
+// port to a ghostty-web terminal, and sets up the rest of the page (disk, file
+// transfers, networking, keys). Sends the guest the clock and prints the
+// welcome once it's up.
 import { FitAddon, init, Terminal } from "ghostty-web";
 import { V86 } from "v86";
 import v86WasmUrl from "v86/build/v86.wasm?url";
