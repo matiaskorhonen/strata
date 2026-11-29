@@ -1,8 +1,10 @@
 // The VM page's entry point: boots the guest in v86, connects its first serial
-// port to a ghostty-web terminal, and sets up the rest of the page (disk, file
+// port to a wterm terminal, and sets up the rest of the page (disk, file
 // transfers, networking, keys). Sends the guest the clock and prints the
 // welcome once it's up.
-import { FitAddon, init, Terminal } from "ghostty-web";
+import { WTerm } from "@wterm/dom";
+import { GhosttyCore } from "@wterm/ghostty";
+import ghosttyWasmUrl from "@wterm/ghostty/ghostty-vt.wasm?url";
 import { V86 } from "v86";
 import v86WasmUrl from "v86/build/v86.wasm?url";
 import { version as v86Version } from "v86/package.json";
@@ -39,48 +41,26 @@ import { SerialBatcher } from "./serial-batcher";
 const base = new URL(import.meta.env.BASE_URL, location.href).href;
 const guest = debian;
 
-const FONT_FAMILY = '"Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-const FONT_SIZE = 14;
-
-// How much history the terminal keeps, as the byte budget ghostty-web wants.
-// Its `scrollback` option is documented as a number of lines, but the value is
-// passed as is to libghostty's `max_scrollback`, which is in bytes
-// (https://github.com/coder/ghostty-web/issues/140). The 10000 that reads as
-// 10,000 lines kept about 1,060 at 80 columns, and 237 at 200. If an upgrade
-// of ghostty-web fixes that, pass SCROLLBACK_LINES itself instead: this many
-// lines would be far too much.
-//
-// The budget is fixed when the terminal opens, before it's fitted to the
-// window, so it's for a wide one. A plain row takes about 13 bytes per column
-// (measured with 0.4.0, page overhead included) and heavily styled ones more,
-// so allow 16: 32 MB in all, which keeps 10,000 plain lines at up to 250
-// columns and 31,600 at 80. Memory is only taken up as the history fills.
+// Lines of history the terminal keeps.
 const SCROLLBACK_LINES = 10_000;
-const SCROLLBACK_COLS = 200;
-const SCROLLBACK_BYTES_PER_CELL = 16;
-const SCROLLBACK_BYTES = SCROLLBACK_LINES * SCROLLBACK_COLS * SCROLLBACK_BYTES_PER_CELL;
 
-// ghostty-web measures the cell size once when the terminal opens, so the web
-// font must be loaded by then or the grid is sized for the fallback font.
-await Promise.all([
-  init(),
+// The core is libghostty. Without an explicit URL it looks for the wasm next to
+// its own module, which `astro dev` has moved by bundling it.
+//
+// The terminal refits when the web font arrives, but have it by then so the
+// first size, which is the one the guest is told, is right. The font, size and
+// colours are in src/pages/vm/index.astro; document.fonts.load() needs a size,
+// but any will do.
+const [core] = await Promise.all([
+  GhosttyCore.load({ wasmPath: ghosttyWasmUrl, scrollbackLines: SCROLLBACK_LINES }),
   ...["", "bold ", "italic ", "italic bold "].map((style) =>
-    document.fonts.load(`${style}${FONT_SIZE}px "Monaspace Neon"`).catch(() => []),
+    document.fonts.load(`${style}14px "Monaspace Neon"`).catch(() => []),
   ),
 ]);
 
-const term = new Terminal({
-  fontSize: FONT_SIZE,
-  cursorBlink: true,
-  scrollback: SCROLLBACK_BYTES, // bytes, not lines: see above
-  fontFamily: FONT_FAMILY,
-  theme: { background: "#101216", foreground: "#d8dee9" },
-});
-const fit = new FitAddon();
-term.loadAddon(fit);
-term.open(find(document, "#terminal"));
-fit.fit();
-fit.observeResize();
+// Anything written before init() is done is dropped.
+const term = new WTerm(find(document, "#terminal"), { core, cursorBlink: true });
+await term.init();
 followKeyboard();
 term.focus();
 
@@ -218,10 +198,10 @@ function sendSize() {
   sentSize = line;
   emulator.serial_send_bytes(CONTROL_SERIAL, utf8.encode(line));
 }
-term.onResize(() => {
+term.onResize = () => {
   clearTimeout(sizeTimer);
   sizeTimer = setTimeout(sendSize, 100);
-});
+};
 
 // Keystrokes typed before the guest's clock and zone are set, sent once they are.
 let heldInput: Uint8Array[] | undefined = [];
@@ -334,12 +314,44 @@ emulator.add_listener("serial0-output-byte", (byte) => {
 
 const keys = showKeys({
   root: find(document, "#keys"),
-  terminal: term.element!,
-  send: (data) => sendInput(utf8.encode(data)),
-  applicationCursor: () => term.getMode(1),
+  terminal: term.element,
+  focus: () => term.focus(),
+  send: (data) => {
+    // As typing does.
+    term.element.scrollTop = term.element.scrollHeight;
+    sendInput(utf8.encode(data));
+  },
+  applicationCursor: () => core.cursorKeysApp(),
 });
-term.attachCustomKeyEventHandler(keys.shortcut);
-term.onData((data) => sendInput(utf8.encode(keys.typed(data))));
+// What wterm sends for Shift+Enter even when the guest hasn't asked for such
+// sequences. Readline would insert the end of it as text.
+const SHIFT_ENTER = "\x1b[13;2u";
+term.onData = (data) => {
+  const plain = data === SHIFT_ENTER && !core.kittyKeyboardFlags() ? "\r" : data;
+  sendInput(utf8.encode(keys.typed(plain)));
+};
+
+// Selecting text takes the focus from the terminal's textarea, and wterm leaves
+// it like that to keep the selection, so what's typed next would be lost. Give
+// the textarea the focus, and the key that was pressed, unless it's to copy.
+const isPasteOrCopy = (event: KeyboardEvent) => (event.ctrlKey || event.metaKey) && !event.altKey && /^[cv]$/i.test(event.key);
+document.addEventListener("keydown", (event) => {
+  const selection = getSelection();
+  if (document.activeElement !== document.body || !selection || selection.isCollapsed) return;
+  if (!term.element.contains(selection.anchorNode)) return;
+  if (["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"].includes(event.key)) return;
+  if (isPasteOrCopy(event)) {
+    if (event.key.toLowerCase() === "v") term.focus();
+    return;
+  }
+  // The browser's own shortcuts on a Mac.
+  if (event.metaKey) return;
+  term.focus();
+  // Left alone if wterm doesn't want it: the browser then puts what it types
+  // (with a dead key or an IME, say) in the textarea.
+  const handled = !document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", event));
+  if (handled) event.preventDefault();
+});
 
 // Handles for debugging from the console and for the end-to-end tests.
 Object.assign(window, { strata: { emulator, term, bootMode: plan.mode, network, disk, diskStatus, files } });

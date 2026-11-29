@@ -86,7 +86,7 @@ export const KEYS: Key[][] = [
     { id: "ctrl-w", label: "^W", data: "\x17", name: "Ctrl+W" },
     { id: "ctrl-n", label: "^N", data: "\x0e", name: "Ctrl+N" },
     { id: "ctrl-t", label: "^T", data: "\x14", name: "Ctrl+T" },
-    // ... and ghostty-web leaves this one to paste.
+    // ... and wterm leaves this one to paste.
     { id: "ctrl-v", label: "^V", data: "\x16", name: "Ctrl+V" },
     { id: "ctrl-c", label: "^C", data: "\x03", name: "Ctrl+C", touch: true },
   ],
@@ -103,6 +103,8 @@ export interface KeysElements {
   /** #keys in src/components/KeysBar.astro. */
   root: HTMLElement;
   terminal: HTMLElement;
+  /** Puts the focus on the terminal. */
+  focus(): void;
   /** Sends input to the guest. */
   send(data: string): void;
   /** Whether the guest has asked for application cursor keys (DECCKM). */
@@ -112,8 +114,6 @@ export interface KeysElements {
 export interface KeysBar {
   /** What to send for what was typed into the terminal, given Ctrl and Alt on the bar. */
   typed(data: string): string;
-  /** Handles the terminal's keydown; true if it was the shortcut to the bar. */
-  shortcut(event: KeyboardEvent): boolean;
 }
 
 const STORED = "strata:keys";
@@ -129,12 +129,9 @@ function startsOpen(): boolean {
   return matchMedia("(pointer: coarse)").matches;
 }
 
-export function showKeys({ root, terminal, send, applicationCursor }: KeysElements): KeysBar {
+export function showKeys({ root, terminal, focus, send, applicationCursor }: KeysElements): KeysBar {
   const toggle = find<HTMLButtonElement>(root, "#keys-toggle");
   const bar = find(root, "#keys-bar");
-  // Not the Terminal's focus(), which does it again a moment later and can take
-  // the focus back from the bar.
-  const focus = () => terminal.focus();
   const held: Modifiers = { ctrl: false, alt: false };
   const actions = new Map<HTMLButtonElement, Key>();
 
@@ -236,17 +233,22 @@ export function showKeys({ root, terminal, send, applicationCursor }: KeysElemen
     go(shown.at(to % shown.length)!);
   });
 
-  setOpen(startsOpen());
-  root.hidden = false;
-  return {
-    typed,
-    shortcut(event) {
-      if (!isShortcut(event)) return false;
+  // Before the terminal's own handler, which would send Shift+F6 to the guest.
+  terminal.addEventListener(
+    "keydown",
+    (event) => {
+      if (!isShortcut(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
       setOpen(true);
       go(buttons[0]);
-      return true;
     },
-  };
+    { capture: true },
+  );
+
+  setOpen(startsOpen());
+  root.hidden = false;
+  return { typed };
 }
 
 /**

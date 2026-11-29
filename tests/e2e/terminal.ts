@@ -7,13 +7,24 @@ export const PROMPT = "root@strata:~# ";
 export async function screenLines(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     // Set once the page has decided how to boot and created the emulator.
-    const term = (window as any).strata?.term;
-    if (!term) return [];
-    const buf = term.buffer.active;
+    const core = (window as any).strata?.term.bridge;
+    if (!core) return [];
+    const cols = core.getCols();
+    // A cell that's the right half of a wide character has width 0.
+    const text = (length: number, cell: (col: number) => { char: number; chars?: string; width?: number }) => {
+      let line = "";
+      for (let x = 0; x < length; x++) {
+        const { char, chars, width } = cell(x);
+        if (width !== 0) line += chars ?? (char ? String.fromCodePoint(char) : " ");
+      }
+      return line.trimEnd();
+    };
     const lines: string[] = [];
-    for (let y = 0; y < buf.length; y++) {
-      lines.push(buf.getLine(y)?.translateToString(true) ?? "");
+    // The scrollback counts back from the screen.
+    for (let y = core.getScrollbackCount() - 1; y >= 0; y--) {
+      lines.push(text(core.getScrollbackLineLen(y), (x) => core.getScrollbackCell(y, x)));
     }
+    for (let y = 0; y < core.getRows(); y++) lines.push(text(cols, (x) => core.getCell(y, x)));
     return lines;
   });
 }
