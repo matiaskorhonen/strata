@@ -130,6 +130,11 @@ const command = rubyCommand(version);
     }
   }
 
+  /* Code stands out in the notes' prose, over the pane's colour for it. */
+  main :global(section p code) {
+    color: var(--yellow);
+  }
+
   /* The all-ruby patches and the note on them run on as one paragraph. */
   article > :global(p) + .upstream {
     margin-top: 1lh;
