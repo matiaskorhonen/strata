@@ -77,7 +77,9 @@ const first = KEYS[0][0];
     box-sizing: border-box;
     min-width: 28px;
     height: 28px;
-    padding: 0 1ch;
+    /* The font's letters are above the middle of their line: 2px puts them 1px
+       lower. */
+    padding: 2px 1ch 0;
     font: inherit;
     color: var(--foreground1);
     background: var(--background1);
