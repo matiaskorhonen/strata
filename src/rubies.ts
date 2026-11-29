@@ -47,11 +47,10 @@ export function welcomeText(
           disk.kept
             ? `Files in ${BOLD(`${disk.mount}/`)} are kept in this browser; everything else is lost when you leave.`
             : `Files in ${BOLD(`${disk.mount}/`)} won't be kept this time (see the top of the page).`,
-          `Drop files on the page to upload them there; ${BOLD("download FILE")} saves one to your computer.`,
+          `Drop files on the page to upload them there; ${BOLD("download FILE")} saves to your computer.`,
       ]
       : []),
-    DIM("The clock and time zone come from your browser."),
-    ...(network ? [DIM("The network does plain HTTP only, through this site's proxy.")] : []),
+    ...(network ? [DIM("Plain HTTP requests are enabled, through this site's proxy.")] : []),
     "",
   ];
   return lines.join("\r\n") + "\r\n";
