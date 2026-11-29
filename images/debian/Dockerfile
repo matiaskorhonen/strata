@@ -6,6 +6,11 @@ FROM i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# The default, zstd, isn't installed, so initramfs-tools would warn and use gzip
+# anyway. Before the kernel, whose installation makes the first initramfs.
+RUN mkdir -p /etc/initramfs-tools/conf.d && \
+    echo 'COMPRESS=gzip' > /etc/initramfs-tools/conf.d/compress
+
 # libncurses6 and libreadline8 are for the historic Rubies' curses and readline
 # extensions. curl, htop, less, procps (top, ps, free) and the editors are for
 # people poking around the guest; nothing in the image needs them. The editors:
