@@ -29,6 +29,7 @@ import {
 } from "./guest";
 import { followKeyboard, showKeys } from "./keys";
 import { type FetchLike, type NetworkSession, networkSiteKey, type SessionState, startSession, watchForExpiry } from "./network";
+import { showNetwork } from "./network-status";
 import { welcomeText } from "./rubies";
 import { SerialBatcher } from "./serial-batcher";
 
@@ -121,16 +122,9 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("pagehide", () => void disk.flush());
 
-// What the page knows about the guest's network, shown in a corner only when
-// something needs the visitor's attention.
+// What the page knows about the guest's network.
 const network: { session?: SessionState; address?: string; failed?: boolean } = {};
-const networkBox = document.getElementById("network")!;
-const networkStatus = document.getElementById("network-status")!;
-let turnstileVisible = false;
-function showNetwork(message?: string) {
-  networkStatus.textContent = message ?? "";
-  networkBox.hidden = !message && !turnstileVisible;
-}
+const networkStatus = showNetwork(document.getElementById("network")!);
 
 // Solve Turnstile before the guest needs the network. It's invisible unless
 // Turnstile wants a click, and doesn't hold up the boot.
@@ -139,18 +133,12 @@ if (siteKey) {
   session = startSession({
     root: base,
     siteKey,
-    container: document.getElementById("turnstile-widget")!,
-    onInteractive(visible) {
-      turnstileVisible = visible;
-      showNetwork(visible ? "Confirm you're human to turn on the guest's network:" : undefined);
-    },
+    container: networkStatus.widget,
+    onInteractive: networkStatus.interactive,
     onChange(state, detail) {
       network.session = state;
-      if (state === "ok") showNetwork();
-      else if (state === "failed") {
-        console.warn(`strata: no network session (${detail})`);
-        showNetwork("Networking is unavailable: the check didn't pass. Reload the page to try again.");
-      } else if (state === "expired") showNetwork("The network session expired; renewing it…");
+      if (state === "failed") console.warn(`strata: no network session (${detail})`);
+      networkStatus.session(state);
     },
   });
 } else {

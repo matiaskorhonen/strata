@@ -3,6 +3,7 @@
 import "@fontsource/monaspace-neon/400-italic.css";
 import "@fontsource/monaspace-neon/700-italic.css";
 import KeysBar from "../../components/KeysBar.astro";
+import NetworkNotice from "../../components/NetworkNotice.astro";
 import TopNav from "../../components/TopNav.astro";
 import Base from "../../layouts/Base.astro";
 ---
@@ -18,11 +19,7 @@ import Base from "../../layouts/Base.astro";
     <!-- How file transfers are going. -->
     <aside id="files" hidden aria-live="polite"></aside>
   </div>
-  <!-- Turnstile's widget, if it needs a click, and network notices. -->
-  <aside id="network" hidden aria-live="polite">
-    <div id="turnstile-widget"></div>
-    <p id="network-status"></p>
-  </aside>
+  <NetworkNotice />
   <script>
     import "../../main.ts";
   </script>
@@ -101,12 +98,6 @@ import Base from "../../layouts/Base.astro";
   #disk-status {
     overflow-wrap: anywhere;
   }
-  #network {
-    position: fixed;
-    bottom: calc(var(--keyboard) + 56px);
-    right: 16px;
-    z-index: 1;
-  }
   #files,
   #network,
   #disk-status:not(.visually-hidden) {
@@ -119,20 +110,7 @@ import Base from "../../layouts/Base.astro";
     color: #d8dee9;
     font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
   }
-  #files[hidden],
-  #network[hidden] {
+  #files[hidden] {
     display: none;
-  }
-  #network-status:empty {
-    display: none;
-  }
-  #network-status {
-    margin: 0;
-    /* The note's, not WebTUI's for paragraphs. */
-    font: inherit;
-    color: inherit;
-  }
-  #turnstile-widget:not(:empty) + #network-status:not(:empty) {
-    margin-top: 8px;
   }
 </style>
