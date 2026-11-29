@@ -61,7 +61,7 @@ How the page and the guest work together is in [`docs/`](docs/):
 
 - [The control service](docs/control-service.md): how the page talks to the guest over its second serial port.
 - [The guest's clock](docs/clock.md): setting the guest's clock and time zone from the browser, after a restore and on a cold boot.
-- [The terminal](docs/terminal.md): passing the terminal's size to the serial console, and typing straight after Enter.
+- [The terminal](docs/terminal.md): passing the terminal's size to the serial console, typing straight after Enter, and the bar of keys the browser keeps.
 - [The persistent disk](docs/persistent-disk.md): `~/work`, kept in IndexedDB.
 - [File transfers](docs/files.md): uploads and downloads, over a virtio console.
 - [Networking](docs/networking.md): the guest's HTTP access through the Worker's proxy, its sessions and checks, and how to set it up.
@@ -227,6 +227,7 @@ src/disk.ts                The persistent disk: v86 buffer, IndexedDB store, the
 src/disk-status.ts         The disk's line and reset link at the top of the VM page
 src/files.ts               File transfers with the guest over a virtio console port (shared with the state build)
 src/files-ui.ts            The upload button, dropping files, saving downloads, and the note on how they're going
+src/keys.ts                The bar of keys over the terminal, for ones the browser keeps or a touch keyboard lacks
 src/boot.ts                Chooses between restoring the saved state and a cold boot
 src/serial-batcher.ts      Batches serial output into one terminal write per frame
 src/network.ts             Turnstile, the session cookie and its renewal, on the page
