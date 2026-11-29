@@ -13,6 +13,7 @@ Everything about a version is in its `[[ruby]]` table in `rubies/versions.toml`,
    | `version` | Lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit, since it names the Docker tag and the `ruby-<version>` command. Use the tarball's full name (`1.0-961225`, not `1.0`, which the later 1.0 snapshots also called themselves). |
    | `released` | The release date, as a TOML date (`1995-12-21`, unquoted), shown in the page's welcome. |
    | `url`, `sha256` | The release tarball and its SHA-256. |
+   | `repl` | Optional: the interactive Ruby the release ships, as `{ command, script, readline }`. `command` is its name (`rbc`), installed as `<command>-<version>`; `script` is what it runs, relative to the install directory; `readline` (default `false`) is whether it edits lines with the release's `readline` extension. Unless `command` is `irb`, `irb-<version>` runs it too, after a notice saying what it is (see `repl.sh`). |
    | `knownTestFailures` | Optional: `sample/test.rb` cases that fail because of bugs in the release itself. |
    | `testSuite` | Optional: `false` for a release whose `sample/test.rb` isn't a test suite, so `test:ruby` doesn't run it. 0.49's prints its arguments. |
    | `notes` | Markdown (see below): what's odd about the version, what isn't patched and why, what `make install` puts where, and how it behaves in the tests. |
@@ -22,6 +23,7 @@ Everything about a version is in its `[[ruby]]` table in `rubies/versions.toml`,
    | `checks.localOffset` | Code for `-e` that prints the UTC offset of `Time.now` like `date +%z` (e.g. `+0530`), for the time zone e2e tests. |
    | `checks.interruptStatus` | Optional: the exit status expected after that Ctrl-C, if it isn't 130 (killed by SIGINT). Ruby 1.0 raises `Interrupt` and exits with 1. |
    | `checks.http` | Optional: code for `-e` that makes a plain HTTP GET with whatever the version has and prints the response, run as `ruby -e <code> <host> <path>` by the networking e2e test. Leave it out for a version with nothing usable (Ruby 0.95 has no socket extension). |
+   | `checks.curses` | Optional: `true` for a release with the `curses` extension, whose demos are in `sample/curses/`. |
    | `[[ruby.checks.samples]]` | Bundled `sample/` scripts for `test:ruby`: `script`, optional `args`, and exact `output`. |
    | `[[ruby.patches]]` | One per file in `rubies/patches/<version>/`, in the same order (see below). |
 
@@ -57,7 +59,7 @@ The build runs in a tmpfs copy of the source tree. Under emulation, as on Apple 
 
 After `make install`, the binary is stripped (1.2's `instruby.rb` no longer does, which left it at 1.7 MiB) and `libruby.a`, which 1.2 also installs for embedding Ruby in C programs, is removed, since the guest has no compiler.
 
-The build image has no development headers beyond libc's, so extensions that need another library (`curses`, `dbm`, `gdbm`, `readline`, `tcltklib`, and so on) are skipped, and those that build link only against libc. The guest needs no extra libraries for any version, and each extension is fetched only when a script `require`s it.
+The only development headers in the build image beyond libc's are readline's and ncurses', so extensions that need another library (`dbm`, `gdbm`, `tcltklib`, and so on) are skipped. From 1.2, `curses` is built, and links against `libncurses` (not the wide-character `libncursesw`, so it only draws ASCII) and `libtinfo`; its demos, which `make install` leaves behind in `ext/curses/`, are copied to `sample/curses/`. From 1.4, `readline` is built, for irb's line editing, and links against `libreadline` and `libtinfo`. The guest image has those libraries. The rest link only against libc, and each extension is fetched only when a script `require`s it.
 
 ## Size in the guest
 
@@ -65,12 +67,12 @@ What each version adds to the guest's 9p store, and what its first run after a p
 
 | Version | Files | Size | Compressed | First run fetches |
 | --- | --- | --- | --- | --- |
-| 0.49 | 55 | 344 KiB | 112 KiB | 97 KiB (182 KiB with `libcrypt`) |
+| 0.49 | 55 | 345 KiB | 112 KiB | 97 KiB (182 KiB with `libcrypt`) |
 | 0.95 | 58 | 434 KiB | 164 KiB | 130 KiB |
-| 1.0-961225 | 79 | 733 KiB | 277 KiB | 156 KiB |
-| 1.2.6 | 136 | 1,290 KiB | 451 KiB | 238 KiB |
-| 1.4.6 | 158 | 1,653 KiB | 570 KiB | 275 KiB |
-| 1.6.8 | 194 | 2,213 KiB | 752 KiB | 312 KiB |
-| 1.8.7-p374 | 713 | 10,390 KiB | 3,561 KiB | 412 KiB |
+| 1.0-961225 | 79 | 734 KiB | 277 KiB | 156 KiB |
+| 1.2.6 | 140 | 1,338 KiB | 467 KiB | 238 KiB |
+| 1.4.6 | 163 | 1,736 KiB | 598 KiB | 275 KiB |
+| 1.6.8 | 199 | 2,297 KiB | 781 KiB | 312 KiB |
+| 1.8.7-p374 | 720 | 10,554 KiB | 3,610 KiB | 412 KiB |
 
 An extension is fetched the first time a script `require`s it (8 KiB for 1.0's `md5`, 21 KiB for its `socket`), and from 1.2, so is a file from the standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4).

@@ -129,7 +129,7 @@ The `flat/` files (named by content hash) and Astro's `_astro/` bundles are cach
 
 Workers static assets limits how many files a version has and how big each can be, and the site is well inside both. Each deploy also replaces every file at once.
 
-- **Files:** 20,000 per version on the free plan (100,000 on paid). `dist/client/` has about 8,200, nearly all in `flat/`. Each Ruby only adds the files that differ from what's already in the store, so the count grows slowly, but a much larger guest image would need the store moved to R2.
+- **Files:** 20,000 per version on the free plan (100,000 on paid). `dist/client/` has about 11,100, nearly all in `flat/`. Each Ruby only adds the files that differ from what's already in the store, so the count grows slowly, but a much larger guest image would need the store moved to R2.
 - **File size:** 25 MiB per file. The largest is the saved state, about 21 MiB; `pnpm build:state` fails if it comes out over 25 MiB (`MAX_ASSET_BYTES` in `src/state.ts`), rather than leave it for `wrangler deploy` to refuse.
 - **Removed files:** a deploy replaces the whole set of files, so a page loaded just before a deploy can fail to read a `flat/` file the new image no longer has. Unchanged files keep their names, so this only affects files changed in that rebuild, and reloading the page fixes it.
 
@@ -178,6 +178,20 @@ Old Ruby releases are built separately from the guest image, for 32-bit x86 in a
 | 1.4.6 | August 2000 | The last of 1.4. |
 | 1.6.8 | December 2002 | The last of 1.6, and the last before 1.8. |
 | 1.8.7-p374 | June 2013 | The last of 1.8, the Ruby of early Rails, and the last before 1.9's YARV. |
+
+From 1.0 on, each release ships an interactive Ruby, installed under its own name and, where that isn't `irb`, as `irb-<version>` too, which first says what it's really running:
+
+| Command | Runs | |
+| --- | --- | --- |
+| `eval-1.0-961225` | `sample/eval.rb` | Also `irb-1.0-961225`. A REPL in about 40 lines; Ctrl-C quits it. |
+| `rbc-1.2.6` | `sample/rbc.rb` | Also `irb-1.2.6`. irb's forerunner; Ctrl-C quits it. |
+| `irb-1.4.6` | `sample/irb.rb` | irb first shipped in 1.4.1, as a library, and 1.4.2 added this script to start it. |
+| `irb-1.6.8` | `bin/irb` | The first release to install `irb` as a command. |
+| `irb-1.8.7-p374` | `bin/irb` | |
+
+The three irbs edit lines with their release's `readline` extension. 0.49 and 0.95 ship nothing of the kind.
+
+From 1.2, the `curses` extension is built too, with its demos in `~/samples/<version>/curses/` (`ruby-1.8.7-p374 ~/samples/1.8.7-p374/curses/rain.rb`).
 
 ```bash
 pnpm build:ruby

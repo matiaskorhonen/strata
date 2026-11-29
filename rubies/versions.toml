@@ -205,12 +205,25 @@ why = '''
 `ReadDataPending()`; it now reads glibc's buffer pointers.
 '''
 
+[[ruby.patches]]
+file = "0005-eval-local-assignment.patch"
+why = '''
+Assigning to a local evaluates the value and stores it in
+`the_scope->local_vars` in one C expression, but evaluating it can move that
+array (the first `gets` adds `$_` to it, and `eval` can add locals). C
+doesn't say which comes first, and modern GCC reads the pointer first, so
+the value went into the freed array: with two locals already set,
+`l = eval("q = 5; r = 6; s = 7; q + 1")` left `l` as `nil`. The value is now
+evaluated first, as in 1.2.
+'''
+
 
 [[ruby]]
 version = "1.0-961225"
 released = 1996-12-25
 url = "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-1.0-961225.tar.gz"
 sha256 = "8d8f0775744c1da45601f53a3c3c296b374a7cb41c15ee1dde92110a64ec01d9"
+repl = { command = "eval", script = "sample/eval.rb" }
 
 notes = '''
 Not patched: 0.95's `errno` patch isn't needed, because every file that
@@ -242,6 +255,9 @@ block, never evaluates one. There's no second shell in the page to kill it
 from, so it needs a reload. Any block with something in it
 (`loop do x = 1 end`, as `checks.busyLoop` uses) and `while TRUE; end` stop
 on Ctrl-C as expected. It's left unpatched, like 0.95's `array 2`.
+
+`sample/eval.rb` is a small REPL, installed as `eval-1.0-961225`. It can't
+read a line without `0005`, and Ctrl-C quits it.
 '''
 
 [ruby.checks]
@@ -304,19 +320,28 @@ why = '''
 upstream = "error-sysnerr"
 upstreamNote = "FreeBSD only."
 
+[[ruby.patches]]
+file = "0005-eval-local-assignment.patch"
+sameAs = "0.95"
+why = '''
+In 1.0, `l = gets` after two other locals was enough, so `sample/eval.rb`
+read `nil` and exited at its first prompt.
+'''
+
 
 [[ruby]]
 version = "1.2.6"
 released = 1999-07-15
 url = "https://cache.ruby-lang.org/pub/ruby/1.2/ruby-1.2.6.tar.gz"
 sha256 = "74e57fa7ce5228030cf7c0fb82cd8258498dba886c51691705c340fdff663da5"
+repl = { command = "rbc", script = "sample/rbc.rb" }
 
 notes = '''
 Not patched: 1.1b9_19 and later use `<stdarg.h>` themselves, so there's no
 varargs conversion, and `glob.c` includes `<alloca.h>` when `configure`
 finds it, so all-ruby's `glob-alloca` stops before 1.2.
 
-`make install` puts six extensions in `lib/ruby/i686-linux/`: `etc`,
+`make install` puts seven extensions in `lib/ruby/i686-linux/`: `curses`, `etc`,
 `fcntl`, `kconv`, `md5`, `socket` and `tkutil` (`marshal` moved into the
 interpreter in 1.1), and 61 libraries in `lib/ruby/`.
 
@@ -334,6 +359,10 @@ container runs natively on an x86_64 kernel. Under emulation, as on Apple
 silicon, qemu-user maps the program low, so `pnpm test:ruby` passes there
 without it; CI's run is the one that catches this kind of bug.
 (`test.rb`'s `marshal` case crashed at line 922.)
+
+`sample/rbc.rb`, installed as `rbc-1.2.6`, is irb's forerunner, by the same
+author. It tries to use `readline`, which 1.2 doesn't have yet (it came with
+1.3), so there's no line editing, and Ctrl-C quits it.
 '''
 
 [ruby.checks]
@@ -342,6 +371,7 @@ busyLoop = 'loop do x = 1 end'
 localOffset = 'print Time.now.strftime("%z"), "\n"'
 interruptStatus = 1
 http = 'require "socket"; s = TCPsocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+curses = true
 
 [ruby.checks.stdin]
 script = '''
@@ -396,12 +426,19 @@ version = "1.4.6"
 released = 2000-08-16
 url = "https://cache.ruby-lang.org/pub/ruby/1.4/ruby-1.4.6.tar.gz"
 sha256 = "960b958a8518f690d46264172b12d6cd7473074875cf453e8f03f243ce2af120"
+repl = { command = "irb", script = "sample/irb.rb", readline = true }
 
 notes = '''
 1.4 versions its library directory: libraries go in `lib/ruby/1.4/` (63 in
 the top level, 83 files with `cgi/`, `irb/` and `net/`) and extensions in
-`lib/ruby/1.4/i686-linux/`: `etc`, `fcntl`, `md5`, `nkf` (which replaced
-`kconv`), `pty`, `sdbm`, `socket` and `tkutil`.
+`lib/ruby/1.4/i686-linux/`: `curses`, `etc`, `fcntl`, `md5`, `nkf` (which replaced
+`kconv`), `pty`, `readline`, `sdbm`, `socket` and `tkutil`.
+
+This is irb 0.6, which `make install` installs as a library without a
+command. `irb-1.4.6` runs the script that starts it, `sample/irb.rb`.
+(ruby.git's 1.4 tags don't have it, but the tarballs do: `lib/irb/` from
+1.4.1 and `sample/irb.rb` from 1.4.2.) Its readline never sees the end of
+a pipe, so input that's piped in has to end with `exit`.
 
 `sample/test.rb` passes in full. `sample/sieve.rb` no longer counts 1 as a
 prime, so its expected output starts at 2. Ctrl-C and the empty
@@ -415,6 +452,7 @@ busyLoop = 'loop do x = 1 end'
 localOffset = 'print Time.now.strftime("%z"), "\n"'
 interruptStatus = 1
 http = 'require "socket"; s = TCPSocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+curses = true
 
 [ruby.checks.stdin]
 script = '''
@@ -454,12 +492,21 @@ so the glibc constant goes before that test.
 upstream = ["error-sysnerr2", "error-sysnerr3"]
 upstreamNote = "FreeBSD only; `error-sysnerr2` is for 1.4.2 and earlier."
 
+[[ruby.patches]]
+file = "0002-readline-completion-names.patch"
+why = '''
+Readline 4.2 renamed its completion functions with an `rl_` prefix, and
+current versions no longer declare the old names. The extension now uses the
+new ones, as 1.6.8's does.
+'''
+
 
 [[ruby]]
 version = "1.6.8"
 released = 2002-12-24
 url = "https://cache.ruby-lang.org/pub/ruby/1.6/ruby-1.6.8.tar.gz"
 sha256 = "70b379501be70a43a49319f76316e7c17ac6480c85447456ee58f93260812cdd"
+repl = { command = "irb", script = "bin/irb", readline = true }
 
 notes = '''
 Not patched: 1.6 keeps its `Errno` classes in a hash rather than a table
@@ -468,8 +515,12 @@ sized by `sys_nerr`, so `error.c` no longer refers to it.
 Libraries go in `lib/ruby/1.6/` (72 in the top level, 115 files with
 `cgi/`, `irb/`, `net/`, `shell/` and `uri/`) and extensions in
 `lib/ruby/1.6/i686-linux/`: `digest` (with `digest/md5`, `digest/rmd160`,
-`digest/sha1` and `digest/sha2`, replacing `md5`), `etc`, `fcntl`, `nkf`,
-`pty`, `sdbm`, `socket`, `syslog` and `tkutil`.
+`digest/sha1` and `digest/sha2`, replacing `md5`), `curses`, `etc`, `fcntl`, `nkf`,
+`pty`, `readline`, `sdbm`, `socket`, `syslog` and `tkutil`.
+
+`make install` puts `irb` in `bin/`, the first release to, but it starts
+with `#!/usr/bin/env ruby` and there's no `ruby` on the PATH, so
+`irb-1.6.8` runs it with its own interpreter.
 
 `sample/test.rb` passes in full, and the samples and Ctrl-C behave as in
 1.4.6, except that an empty `loop do end` can now be interrupted too.
@@ -481,6 +532,7 @@ busyLoop = 'loop do x = 1 end'
 localOffset = 'print Time.now.strftime("%z"), "\n"'
 interruptStatus = 1
 http = 'require "socket"; s = TCPSocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+curses = true
 
 [ruby.checks.stdin]
 script = '''
@@ -517,6 +569,7 @@ version = "1.8.7-p374"
 released = 2013-06-27
 url = "https://cache.ruby-lang.org/pub/ruby/1.8/ruby-1.8.7-p374.tar.gz"
 sha256 = "876eeeaaeeab10cbf4767833547d66d86d6717ef48fd3d89e27db8926a65276c"
+repl = { command = "irb", script = "bin/irb", readline = true }
 
 notes = '''
 The last release of 1.8 (27 June 2013), and of Matz's original
@@ -525,22 +578,21 @@ all-ruby's one patch for 1.8.7, `math-define-erange`, stops at p22. It
 builds with GCC 12 using the same `CC` as the others, although all-ruby
 builds 1.8.6 and 1.8.7 on bullseye.
 
-It's much bigger than the rest: 713 files and 10.1 MiB installed (3.5 MiB
+It's much bigger than the rest: 720 files and 10.3 MiB installed (3.5 MiB
 compressed), against 2.2 MiB for 1.6.8, because 1.8 brought most of the
 standard library people remember (`yaml`, `rexml`, `webrick`, `drb`,
 `soap`, `rdoc`, `test/unit`). Libraries go in `lib/ruby/1.8/` (82 in the
-top level) and extensions in `lib/ruby/1.8/i686-linux/`: `bigdecimal`,
+top level) and extensions in `lib/ruby/1.8/i686-linux/`: `bigdecimal`, `curses`,
 `digest` (with `bubblebabble`, `md5`, `rmd160`, `sha1` and `sha2`), `dl`,
-`etc`, `fcntl`, `iconv`, `io/wait`, `nkf`, `pty`, `racc/cparse`, `sdbm`,
-`socket`, `stringio`, `strscan`, `syck` (behind `yaml`), `syslog` and
+`etc`, `fcntl`, `iconv`, `io/wait`, `nkf`, `pty`, `racc/cparse`, `readline`,
+`sdbm`, `socket`, `stringio`, `strscan`, `syck` (behind `yaml`), `syslog` and
 `thread`. `openssl` and `zlib` are among those skipped. (`openssl` wouldn't
 build anyway: Ruby only supports OpenSSL 3 from 3.1, and all-ruby leaves it
 out below 2.4.)
 
 `make install` also puts `erb`, `irb`, `rdoc`, `ri` and `testrb` in
-`bin/`. Only `ruby` is linked onto the PATH, but the others run by their
-full path, as `/opt/ruby/1.8.7-p374/bin/irb` (without line editing, for
-want of `readline`).
+`bin/`. Only `ruby` and `irb` have a command on the PATH, but the others run
+by their full path, as `/opt/ruby/1.8.7-p374/bin/erb`.
 
 `sample/test.rb` passes in full. Unlike 1.2 to 1.6, Ctrl-C prints
 `Interrupt` and then kills the interpreter with SIGINT, so the exit status
@@ -554,6 +606,7 @@ oneLiner = { code = 'puts "Hello from Ruby #{RUBY_VERSION}"', output = "Hello fr
 busyLoop = 'loop do x = 1 end'
 localOffset = 'puts Time.now.strftime("%z")'
 http = 'require "net/http"; print Net::HTTP.get(ARGV[0], ARGV[1])'
+curses = true
 
 [ruby.checks.stdin]
 script = '''

@@ -111,8 +111,26 @@ const RubyChecks = object({
    * has no socket extension).
    */
   http: v.optional(text),
+  /** Whether it has the curses extension, with its demos in sample/curses/. */
+  curses: v.optional(v.boolean("expected a boolean")),
   /** Bundled sample scripts for test:ruby. */
   samples: v.array(SampleCheck, "expected an array"),
+});
+
+const COMMAND = "expected a command name in lowercase letters";
+const REPL_SCRIPT = "expected a path in the install directory, like sample/eval.rb";
+
+const Repl = object({
+  /** The command, without the version: `rbc` for `rbc-1.2.6`. */
+  command: v.pipe(
+    v.string(COMMAND),
+    v.regex(/^[a-z]+$/, COMMAND),
+    v.check((s) => s !== "ruby", "expected a command other than ruby"),
+  ),
+  /** What it runs, relative to /opt/ruby/<version>/. */
+  script: v.pipe(v.string(REPL_SCRIPT), v.regex(/^[\w-]+(\/[\w-][\w.-]*)+$/, REPL_SCRIPT)),
+  /** Whether it edits lines with the release's readline extension. */
+  readline: v.optional(v.boolean("expected a boolean"), false),
 });
 
 const PATCH_FILE = "expected a file name like 0001-name.patch";
@@ -160,6 +178,11 @@ const RubyEntry = object({
    * prints its arguments), so test:ruby doesn't run it.
    */
   testSuite: v.optional(v.boolean("expected a boolean")),
+  /**
+   * The interactive Ruby the release ships, if any. It's installed as
+   * <command>-<version>, and as irb-<version> for a release from before irb.
+   */
+  repl: v.optional(Repl),
   /** Markdown: what's odd about the version, and what isn't patched and why. */
   notes: markdown,
   checks: RubyChecks,
@@ -171,8 +194,14 @@ const Versions = object({ ruby: v.array(RubyEntry, "expected an array of [[ruby]
 
 export type SampleCheck = v.InferOutput<typeof SampleCheck>;
 export type RubyChecks = v.InferOutput<typeof RubyChecks>;
+export type RubyRepl = v.InferOutput<typeof Repl>;
 export type RubyPatch = v.InferOutput<typeof Patch>;
 export type RubyVersion = v.InferOutput<typeof RubyEntry>;
+
+/** What irb-<version> prints to stderr when the release's REPL isn't irb (see rubies/repl.sh). */
+export function irbNotice(version: string, { command, script }: RubyRepl): string {
+  return command === "irb" ? "" : `Ruby ${version} has no irb: this is ${command}-${version}, its ${script}.\n`;
+}
 
 /** The *.patch files in rubies/patches/<version>/, in the order the Dockerfile applies them. */
 export function patchFiles(version: string, dir = patchesDir): string[] {

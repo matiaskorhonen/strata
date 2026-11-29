@@ -17,6 +17,8 @@ RUN apt-get update --error-on=any && \
         build-essential \
         ca-certificates \
         curl \
+        libncurses-dev \
+        libreadline-dev \
         patch \
     && rm -rf /var/lib/apt/lists/*
 
@@ -58,6 +60,9 @@ RUN set -e; for p in $(ls /usr/src/patches/${RUBY_VERSION}/*.patch 2>/dev/null |
 # copies libruby.a, for embedding Ruby in C programs. The binary is stripped
 # (a no-op for earlier releases), and libruby.a removed, since the guest has
 # no compiler.
+#
+# The curses extension's demos are copied to sample/curses/: make install
+# leaves them behind, and the guest has nothing else to show it with.
 RUN --mount=type=tmpfs,target=/usr/src/build \
     cp -a /usr/src/ruby /usr/src/build/ruby && cd /usr/src/build/ruby && \
     prefix=/opt/ruby/${RUBY_VERSION} && \
@@ -67,9 +72,22 @@ RUN --mount=type=tmpfs,target=/usr/src/build \
     make install && \
     strip "$prefix/bin/ruby" && \
     find "$prefix/lib" -name libruby.a -delete && \
-    cp -R sample "$prefix/sample"
+    cp -R sample "$prefix/sample" && \
+    for f in ext/curses/*.rb; do \
+        case "$f" in */extconf.rb|*'*'*) continue;; esac; \
+        mkdir -p "$prefix/sample/curses" && cp "$f" "$prefix/sample/curses/" || exit 1; \
+    done
 
 FROM ${BASE_IMAGE} AS ruby
 ARG RUBY_VERSION
+# The interactive Ruby the release ships, if any: its command's name (without
+# the version) and its script, relative to the install directory.
+ARG REPL_COMMAND=""
+ARG REPL_SCRIPT=""
+RUN apt-get update --error-on=any && \
+    apt-get install -y --no-install-recommends libncurses6 libreadline8 && \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/ruby/ /opt/ruby/
 RUN ln -s /opt/ruby/${RUBY_VERSION}/bin/ruby /usr/local/bin/ruby-${RUBY_VERSION}
+COPY repl.sh /tmp/repl.sh
+RUN sh /tmp/repl.sh "${RUBY_VERSION}" "${REPL_COMMAND}" "${REPL_SCRIPT}" && rm /tmp/repl.sh

@@ -5,7 +5,8 @@
 //       --tag strata/ruby-<version> rubies/   (series in rubies/patches/<version>/)
 //
 // The tarball URL and SHA-256 come from rubies/versions.toml. The image has
-// Ruby in /opt/ruby/<version>/ and a ruby-<version> symlink on the PATH.
+// Ruby in /opt/ruby/<version>/ and a ruby-<version> symlink on the PATH, with
+// the commands for its REPL, if it has one (rubies/repl.sh).
 //
 // With no argument, builds every version in rubies/versions.toml.
 import { spawnSync } from "node:child_process";
@@ -19,7 +20,7 @@ export function imageTag(version) {
 }
 
 /** Builds one entry from loadVersions() and returns its image tag. */
-export function buildRuby({ version, url, sha256 }) {
+export function buildRuby({ version, url, sha256, repl }) {
   const args = [
     ...dockerBuild(rubyCommand(version)),
     "--platform", "linux/386",
@@ -27,6 +28,7 @@ export function buildRuby({ version, url, sha256 }) {
     "--build-arg", `RUBY_VERSION=${version}`,
     "--build-arg", `RUBY_TARBALL_URL=${url}`,
     "--build-arg", `RUBY_TARBALL_SHA256=${sha256}`,
+    ...(repl ? ["--build-arg", `REPL_COMMAND=${repl.command}`, "--build-arg", `REPL_SCRIPT=${repl.script}`] : []),
     "--target", "ruby",
     "--tag", imageTag(version),
     join(root, "rubies"),

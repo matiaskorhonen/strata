@@ -1,0 +1,28 @@
+Readline 4.2 renamed its completion functions with an rl_ prefix, and current
+versions no longer declare the old names. Use the new ones, as 1.6.8 does.
+
+diff --git a/ext/readline/readline.c b/ext/readline/readline.c
+--- a/ext/readline/readline.c
++++ b/ext/readline/readline.c
+@@ -321,8 +321,8 @@
+     char **matches;
+     int i;
+ 
+-    matches = completion_matches(STR2CSTR(str),
+-				 filename_completion_function);
++    matches = rl_completion_matches(STR2CSTR(str),
++				    rl_filename_completion_function);
+     if (matches) {
+ 	result = rb_ary_new();
+ 	for (i = 0; matches[i]; i++) {
+@@ -348,8 +348,8 @@
+     char **matches;
+     int i;
+ 
+-    matches = completion_matches(STR2CSTR(str),
+-				 username_completion_function);
++    matches = rl_completion_matches(STR2CSTR(str),
++				    rl_username_completion_function);
+     if (matches) {
+ 	result = rb_ary_new();
+ 	for (i = 0; matches[i]; i++) {

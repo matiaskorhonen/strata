@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.ts";
+import { irbNotice, loadVersions, rubyCommand, shellQuote } from "../../scripts/rubies.ts";
 import {
   browserOffset,
   commandOutput,
@@ -32,7 +32,7 @@ test.afterAll(async () => {
 
 const exitStatus = () => firstLineOf(page, "echo $?");
 
-for (const { version, checks } of loadVersions()) {
+for (const { version, checks, repl } of loadVersions()) {
   const ruby = rubyCommand(version);
 
   test(`${ruby} runs a one-liner and a bundled sample, in the browser's zone`, async () => {
@@ -69,6 +69,56 @@ for (const { version, checks } of loadVersions()) {
     expect((await commandOutput(page, mark)).trimEnd().split("\n").at(-1)).toBe(output);
     expect(await exitStatus()).toBe("0");
   });
+
+  if (repl) {
+    const readline = repl.readline ? ", editing lines with readline" : "";
+    test(`irb-${version} evaluates what's typed${readline}`, async () => {
+      // irb's, rbc's and eval.rb's prompts, continuation lines included.
+      const prompt = />|\|/;
+      const enter = async (line: string, output = "") => {
+        const mark = await serialMark(page);
+        await page.keyboard.type(line);
+        await page.keyboard.press("Enter");
+        await waitForOutput(page, mark, new RegExp(`\r\n[^]*${output}[^]*(${prompt.source}) $`));
+      };
+      const start = await typeLine(page, `irb-${version}`);
+      await waitForOutput(page, start, new RegExp(`(${prompt.source}) $`));
+      const printed = await page.evaluate((from) => (window as any).strata.serial.slice(from), start);
+      if (repl.command === "irb") expect(printed).not.toContain("has no irb");
+      else expect(printed).toContain(irbNotice(version, repl).trimEnd());
+
+      await enter("def sq(n)");
+      await enter("n * n");
+      await enter("end");
+      await enter("sq(9)", "81\r\n");
+      if (repl.readline) {
+        // The tty alone would echo the arrow as ^[[A.
+        const mark = await serialMark(page);
+        await page.keyboard.press("ArrowUp");
+        await waitForOutput(page, mark, /sq\(9\)/);
+        await page.keyboard.press("Enter");
+        await waitForOutput(page, mark, /81\r\n[^]*> $/);
+      }
+      const mark = await serialMark(page);
+      await page.keyboard.press("Control+d");
+      // Back at bash's prompt.
+      await waitForOutput(page, mark, /\x1b\[\?2004h[^]*?# $/);
+      expect(await exitStatus()).toBe("0");
+    });
+  }
+
+  if (checks.curses) {
+    test(`${ruby} draws with curses`, async () => {
+      const mark = await typeLine(page, `${ruby} ~/samples/${version}/curses/hello.rb`);
+      await waitForOutput(page, mark, /Hit any key/);
+      await page.keyboard.press("x");
+      await waitForOutput(page, mark, /Hello, World!/);
+      await page.keyboard.press("x");
+      // Back at bash's prompt.
+      await waitForOutput(page, mark, /Hello, World![^]*\x1b\[\?2004h[^]*?# $/);
+      expect(await exitStatus()).toBe("0");
+    });
+  }
 
   test(`Ctrl-C interrupts a busy ${ruby} and returns to the prompt`, async () => {
     // print with parentheses, since 0.49 can't parse it without.
