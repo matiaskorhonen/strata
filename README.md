@@ -72,7 +72,7 @@ How the page and the guest work together is in [`docs/`](docs/):
 pnpm typecheck
 ```
 
-runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers runtime and the bindings in `wrangler.jsonc`; not committed), then `tsc` twice: `tsconfig.json` for the browser code, tests and configs, and `tsconfig.worker.json` for the endpoints and `src/server/` against the Workers runtime, whose globals would clash with the DOM's. `pnpm build` runs it first. `.astro` files aren't type checked yet: `astro check` (`@astrojs/check`) doesn't support TypeScript 7.
+runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers runtime and the bindings in `wrangler.jsonc`; not committed), then `astro check` for the `.astro` files, which `tsc` ignores, and `tsc` twice: `tsconfig.json` for the browser code, tests and configs, and `tsconfig.worker.json` for the endpoints and `src/server/` against the Workers runtime, whose globals would clash with the DOM's. `pnpm build` runs it first. TypeScript is at 6 because `@astrojs/check` doesn't support 7 yet.
 
 ## Tests
 

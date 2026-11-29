@@ -18,7 +18,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:ruby": "node scripts/test-ruby.mjs",
-    "typecheck": "wrangler types && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
+    "typecheck": "wrangler types && astro check && tsc --noEmit && tsc --noEmit -p tsconfig.worker.json"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.9",
@@ -32,11 +32,12 @@
     "valibot": "^1.5.0"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@playwright/test": "^1.65.1",
     "@types/node": "^24.19.2",
     "fake-indexeddb": "^6.2.8",
     "figlet": "^1.13.0",
-    "typescript": "~7.0.2",
+    "typescript": "~6.0.3",
     "vitest": "^5.1.2",
     "wrangler": "^4.168.0"
   }
