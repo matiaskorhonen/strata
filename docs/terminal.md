@@ -18,7 +18,7 @@ Some keys never reach the guest from the keyboard:
 - ghostty-web 0.4.0 leaves Ctrl+V to paste, drops Alt (Alt+F sends `f`), and sends Ctrl+[, Ctrl+I and Ctrl+M as `CSI u` sequences, which the guest's programs don't ask for. It's the same in Chromium, Firefox and WebKit (measured with Playwright, which bypasses the browser's own shortcuts). It sends the other Ctrl+letter keys as it should.
 - Touch keyboards have no Esc, Tab, Ctrl, Alt or arrows.
 
-So there's a bar of keys floating in the strip below the terminal (`src/keys.ts`), opened with the button at the bottom right. Whether it's open is remembered; on touch screens it starts out open, with more keys. Its buttons send their bytes the way typing does. **Ctrl** and **Alt** stay down for the next key, from the keyboard or the bar, so any combination can be sent: Ctrl then `[`, or Alt then `f`. They don't apply to pastes, or to what the terminal answers when a program queries it.
+So there's a bar of keys floating in the strip below the terminal (`src/components/KeysBar.astro` and `src/keys.ts`), opened with the button at the bottom right. Whether it's open is remembered; on touch screens it starts out open, with more keys. Its buttons send their bytes the way typing does. **Ctrl** and **Alt** stay down for the next key, from the keyboard or the bar, so any combination can be sent: Ctrl then `[`, or Alt then `f`. They don't apply to pastes, or to what the terminal answers when a program queries it.
 
 Pressing a button leaves the focus in the terminal (or puts it back). The terminal takes Tab, so **Shift+F6** is how to get to the bar without a mouse; from there, the arrow keys move along it, and Esc or Shift+F6 goes back.
 

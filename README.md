@@ -72,7 +72,7 @@ How the page and the guest work together is in [`docs/`](docs/):
 pnpm typecheck
 ```
 
-runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers runtime and the bindings in `wrangler.jsonc`; not committed), then `tsc` twice: `tsconfig.json` for the browser code, tests and configs, and `tsconfig.worker.json` for the endpoints and `src/server/` against the Workers runtime, whose globals would clash with the DOM's. `pnpm build` runs it first. `.astro` files aren't type checked yet: `astro check` (`@astrojs/check`) doesn't support TypeScript 7.
+runs `wrangler types`, which writes `worker-configuration.d.ts` (the Workers runtime and the bindings in `wrangler.jsonc`; not committed), then `astro check` for the `.astro` files, which `tsc` ignores, and `tsc` twice: `tsconfig.json` for the browser code, tests and configs, and `tsconfig.worker.json` for the endpoints and `src/server/` against the Workers runtime, whose globals would clash with the DOM's. `pnpm build` runs it first. TypeScript is at 6 because `@astrojs/check` doesn't support 7 yet.
 
 ## Tests
 
@@ -234,3 +234,5 @@ To update v86, bump the npm version, set `commit` in `v86.lock.json` to the comm
 The guest image is adapted from v86's [`tools/docker/debian`](https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/tools/docker/debian) example.
 
 The icons in the VM page's top bar are from [Memory](https://github.com/Pictogrammers/Memory) by Pictogrammers (`@pictogrammers/memory-svg`), under the Apache License 2.0.
+
+The icon of the keys bar's button is from [Dinkie Icons](https://github.com/atelier-anchor/dinkie-icons) by atelierAnchor, under the MIT License (`src/icons/dinkie/LICENSE`).

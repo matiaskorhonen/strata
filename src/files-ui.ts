@@ -7,8 +7,9 @@ const DONE_MS = 6_000;
 const FAILED_MS = 20_000;
 
 export interface FilesUiElements {
-  /** #files in src/pages/vm/index.astro. */
+  /** #files, the note, in src/components/Notes.astro. */
   root: HTMLElement;
+  /** #upload and #upload-input in src/components/UploadButton.astro. */
   button: HTMLButtonElement;
   input: HTMLInputElement;
   /** Puts the focus back on the terminal. */
@@ -96,6 +97,7 @@ export function showFiles({ root, button, input, focus }: FilesUiElements): File
   // so stop it from the start, before uploads are possible. Capturing, since
   // the terminal has listeners of its own.
   const hasFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
+  // Shows src/components/DropOverlay.astro.
   const dropping = (on: boolean) => document.body.classList.toggle("dropping", on);
   addEventListener(
     "dragover",

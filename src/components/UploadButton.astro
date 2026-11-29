@@ -1,0 +1,45 @@
+---
+// Uploads files to ~/work, once the guest is ready for them (files-ui.ts).
+import Upload from "@pictogrammers/memory-svg/svg/upload.svg";
+
+type Props = Record<string, never>;
+---
+
+<button
+  id="upload"
+  type="button"
+  hidden
+  aria-label="Upload files to ~/work"
+  title="Upload files to ~/work (or drop them on the page)"
+>
+  <Upload aria-hidden="true" />
+</button>
+<input id="upload-input" type="file" multiple hidden />
+
+<style>
+  #upload {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 2lh;
+    margin-left: 1ch;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #7aa6da;
+    cursor: pointer;
+  }
+  #upload:hover {
+    color: #d8dee9;
+  }
+  #upload[hidden] {
+    display: none;
+  }
+  /* #disk's margin (DiskStatus.astro) puts both at the right, or this one
+     alone while it's hidden. */
+  :global(#disk[hidden]) + #upload {
+    margin-left: auto;
+  }
+</style>
