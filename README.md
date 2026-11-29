@@ -146,10 +146,10 @@ pnpm preview
 runs the build with `astro preview`, in workerd, on `http://localhost:4321/`, with the same asset handling and `_headers` rules as production, and the Worker. It takes vars and secrets from `.dev.vars`, like `astro dev`. To give the build other settings, run it with `wrangler dev` instead, e.g. with Turnstile's test keys as the e2e tests do:
 
 ```bash
-CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=60000 pnpm exec wrangler dev --config dist/server/wrangler.json --env-file "$PWD/tests/e2e/network/open.env"
+CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=60000 pnpm exec wrangler dev --config dist/server/wrangler.json --infer-origin-from-routes=false --env-file "$PWD/tests/e2e/network/open.env"
 ```
 
-Without the `CHOKIDAR_` variables it fails on macOS with `spawn EBADF`, because there are too many assets to watch (see `tests/support/wrangler.ts`).
+`--infer-origin-from-routes=false` keeps the request's hostname `localhost`; otherwise the Worker sees the custom domain from `wrangler.jsonc`. Without the `CHOKIDAR_` variables it fails on macOS with `spawn EBADF`, because there are too many assets to watch (see `tests/support/wrangler.ts`).
 
 The env file's path must be absolute: wrangler reads a relative one from `dist/server/` and silently ignores it if it isn't there. As with `.dev.vars` (see [In development](docs/networking.md#in-development)), these settings need the fixture server running.
 

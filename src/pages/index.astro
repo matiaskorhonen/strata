@@ -9,26 +9,24 @@ import Base from "../layouts/Base.astro";
   <main>
     <header>
       <Figlet text="Strata" />
-      <p class="tagline">Historic Rubies, built for 32-bit x86 and running in your browser.</p>
+      <p class="tagline">Historic Rubies, running in your browser.</p>
     </header>
 
     <section box-="round" shear-="top" aria-labelledby="about">
-      <h2 id="about">about</h2>
+      <h2 id="about">About</h2>
       <p>
-        Strata runs Ruby's earliest releases in your browser, with nothing to install. Each one is
-        built from its original source and waits at a <strong>root</strong> shell, with the sample
-        scripts it shipped with in <code>~/samples/</code>.
+        Strata runs Ruby's earliest releases in your browser, with nothing to install. You can find
+        the original sample scripts each version shipped with in <code>~/samples/</code> or you can
+        write or upload your own to <code>~/work/</code>, which is persisted to your browser.
       </p>
       <p>
         Under the hood is a small Debian guest in <a href="https://github.com/copy/v86">v86</a>, an x86
-        emulator compiled to WebAssembly, shown in a
-        <a href="https://wterm.dev">wterm</a> terminal. The page restores a
-        snapshot saved at the shell prompt and fetches each Ruby only when you first run it.
+        emulator compiled to WebAssembly.
       </p>
     </section>
 
     <section box-="round" shear-="top" aria-labelledby="rubies">
-      <h2 id="rubies">rubies</h2>
+      <h2 id="rubies">Rubies</h2>
       <RubyList />
     </section>
 
@@ -54,6 +52,7 @@ import Base from "../layouts/Base.astro";
     margin-left: -1ch;
     background: var(--background0);
     color: var(--foreground0);
+    text-transform: lowercase;
   }
 
   section p + p {
