@@ -1,0 +1,18 @@
+Numeric st tables hash a key with n % modulus on a signed int. Marshal
+keys its tables by object address, and once the heap is above 2 GiB, as
+it is in a 32-bit process on a native x86_64 kernel or in the guest
+(though not under qemu-user, where pnpm test:ruby ran locally), the
+bucket index is negative and the table is written out of bounds:
+Marshal.dump of any non-empty String or a Float crashed with a
+segfault. Hash the key as unsigned, as 1.4's numhash() does.
+
+diff --git a/st.c b/st.c
+--- a/st.c
++++ b/st.c
+@@ -430,5 +430,5 @@
+     int n;
+     int modulus;
+ {
+-    return n % modulus;
++    return (unsigned int)n % modulus;
+ }

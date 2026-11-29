@@ -219,28 +219,35 @@ evaluated first, as in 1.2.
 
 
 [[ruby]]
-version = "1.0-961225"
-released = 1996-12-25
-url = "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-1.0-961225.tar.gz"
-sha256 = "8d8f0775744c1da45601f53a3c3c296b374a7cb41c15ee1dde92110a64ec01d9"
+version = "1.0"
+released = 1997-12-25
+url = "https://cache.ruby-lang.org/pub/ruby/1.0/ruby-1.0-971225.tar.gz"
+sha256 = "1ec86e2ecfc377482f3a30602e6eeaa64ce5a99ae99c2e242393d2b248ed5920"
 repl = { command = "eval", script = "sample/eval.rb" }
 
 notes = '''
+This is 1.0-971225, the last release of 1.0 (25 December 1997), which is
+what `VERSION` and `ruby-1.0 -v` print. 1.0's releases are numbered by date:
+the first was 1.0-961225, a year to the day earlier, and the rest are from
+1.0-971002 on.
+
 Not patched: 0.95's `errno` patch isn't needed, because every file that
 declares `extern int errno;` includes `<errno.h>` first, so the declaration
 expands to glibc's macro. `strerror` is found by `configure`, as for 0.95,
 so `missing/strerror.c` (the other user of `sys_nerr`) isn't built.
 all-ruby's `glob-voidalloca` only matters where `<alloca.h>` isn't
-included, which `0002` rules out.
+included, which `0002` rules out, and nothing else in all-ruby is for this
+release.
 
 Unlike 0.95, Ruby 1.0's `ext/extmk.rb` builds every extension that isn't
 listed in `ext/Setup` as a shared library, and `ext/Setup` lists none, so
-`make install` puts six into `/opt/ruby/1.0-961225/lib/ruby/i686-linux/`:
-`etc`, `kconv`, `marshal`, `md5`, `socket` and `tkutil` (`dbm` is skipped).
-`socket` asks for `-lnsl`, but Debian links with `--as-needed` and it uses
-nothing from it. `tkutil` loads but is no use without Tk. `marshal` and
-`md5` build with warnings that they pass `argv` as a `VALUE` rather than a
-`VALUE *`, which is harmless on 32-bit x86, where both are 32 bits.
+`make install` puts eight into `/opt/ruby/1.0/lib/ruby/i686-linux/`:
+`curses`, `etc`, `fcntl`, `kconv`, `marshal`, `md5`, `socket` and `tkutil`
+(`dbm` is skipped). There are 34 libraries in `lib/ruby/`. `socket` asks
+for `-lnsl`, but Debian links with `--as-needed` and it uses nothing from
+it. `tkutil` loads but is no use without Tk. `marshal` and `md5` build with
+warnings that they pass `argv` as a `VALUE` rather than a `VALUE *`, which
+is harmless on 32-bit x86, where both are 32 bits.
 
 Every case in 1.0's `sample/test.rb` passes, including `array 2`, so
 `knownTestFailures` is empty. Its `test.rb` reports results differently
@@ -256,16 +263,17 @@ from, so it needs a reload. Any block with something in it
 (`loop do x = 1 end`, as `checks.busyLoop` uses) and `while TRUE; end` stop
 on Ctrl-C as expected. It's left unpatched, like 0.95's `array 2`.
 
-`sample/eval.rb` is a small REPL, installed as `eval-1.0-961225`. It can't
-read a line without `0005`, and Ctrl-C quits it.
+`sample/eval.rb` is a small REPL, installed as `eval-1.0`. It can't read a
+line without `0005`, and Ctrl-C quits it.
 '''
 
 [ruby.checks]
-oneLiner = { code = 'print "Hello from Ruby ", VERSION, "\n"', output = "Hello from Ruby 1.0-961225\n" }
+oneLiner = { code = 'print "Hello from Ruby ", VERSION, "\n"', output = "Hello from Ruby 1.0-971225\n" }
 busyLoop = 'loop do x = 1 end'
 localOffset = 'print Time.now.strftime("%z"), "\n"'
 interruptStatus = 1
 http = 'require "socket"; s = TCPsocket.open(ARGV[0], 80); s.write("GET " + ARGV[1] + " HTTP/1.0\r\nHost: " + ARGV[0] + "\r\n\r\n"); while line = s.gets; print line; end'
+curses = true
 
 [ruby.checks.stdin]
 script = '''
@@ -317,7 +325,7 @@ why = '''
 2.32 stopped exporting to newly linked programs. Under glibc it now uses
 255, above Linux's largest errno (133).
 '''
-upstream = "error-sysnerr"
+upstream = "error-sysnerr2"
 upstreamNote = "FreeBSD only."
 
 [[ruby.patches]]
@@ -326,6 +334,17 @@ sameAs = "0.95"
 why = '''
 In 1.0, `l = gets` after two other locals was enough, so `sample/eval.rb`
 read `nil` and exited at its first prompt.
+'''
+
+[[ruby.patches]]
+file = "0006-st-unsigned-numhash.patch"
+why = '''
+`st.c` hashes a numeric key with `n % modulus` on a signed `int`, and the
+`marshal` extension keys its tables by object address, so once the heap is
+above 2 GiB, as it is in the guest, the bucket index is negative and the
+table is written out of bounds. `Marshal.dump` of a `Float` or any non-empty
+`String` crashed with a segfault. It now hashes the key as unsigned, as
+1.4's `numhash()` does.
 '''
 
 
@@ -398,12 +417,12 @@ output = "265252859812191058636308480000000\n"
 
 [[ruby.patches]]
 file = "0001-io-glibc-read-data-pending.patch"
-sameAs = "1.0-961225"
+sameAs = "1.0"
 upstream = "glibc-stdio"
 
 [[ruby.patches]]
 file = "0002-error-glibc-sys-nerr.patch"
-sameAs = "1.0-961225"
+sameAs = "1.0"
 why = '''
 `error.c` still sizes its `Errno` table with `sys_nerr`.
 '''
@@ -412,12 +431,9 @@ upstreamNote = "FreeBSD only."
 
 [[ruby.patches]]
 file = "0003-st-unsigned-numhash.patch"
+sameAs = "1.0"
 why = '''
-`st.c` hashes a numeric key with `n % modulus` on a signed `int`, and
-`Marshal` keys its tables by object address, so once the heap is above
-2 GiB the bucket index is negative and the table is written out of bounds.
-`Marshal.dump` of a `Float` or any non-empty `String` crashed with a
-segfault. It now hashes the key as unsigned, as 1.4's `numhash()` does.
+`Marshal` is in the interpreter in 1.2, rather than the `marshal` extension.
 '''
 
 
@@ -479,12 +495,12 @@ output = "265252859812191058636308480000000\n"
 
 [[ruby.patches]]
 file = "0001-io-glibc-read-data-pending.patch"
-sameAs = "1.0-961225"
+sameAs = "1.0"
 upstream = "glibc-stdio"
 
 [[ruby.patches]]
 file = "0002-error-glibc-sys-nerr.patch"
-sameAs = "1.0-961225"
+sameAs = "1.0"
 why = '''
 1.4 skips `extern int sys_nerr;` when `sys_nerr` is a macro, as on Cygwin,
 so the glibc constant goes before that test.
@@ -559,7 +575,7 @@ output = "265252859812191058636308480000000\n"
 
 [[ruby.patches]]
 file = "0001-io-glibc-read-data-pending.patch"
-sameAs = "1.0-961225"
+sameAs = "1.0"
 upstream = "glibc-stdio"
 upstreamNote = "It stops at 1.6.8."
 

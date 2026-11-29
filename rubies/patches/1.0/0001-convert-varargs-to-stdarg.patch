@@ -4,10 +4,9 @@ convert_varargs_to_stdarg; it also drops the GCC-only 'volatile voidfn'
 noreturn declarations, which clash with the new prototypes.
 
 diff --git a/array.c b/array.c
-index 741f09b..63c9acf 100644
 --- a/array.c
 +++ b/array.c
-@@ -53,12 +53,16 @@ ary_new()
+@@ -82,12 +82,16 @@ ary_new()
      return ary_new2(ARY_DEFAULT_SIZE);
  }
  
@@ -27,7 +26,7 @@ index 741f09b..63c9acf 100644
  {
      va_list ar;
      struct RArray* ary;
-@@ -69,7 +73,7 @@ ary_new3(n, va_alist)
+@@ -98,7 +102,7 @@ ary_new3(n, va_alist)
      }
      ary = (struct RArray*)ary_new2(n<ARY_DEFAULT_SIZE?ARY_DEFAULT_SIZE:n);
  
@@ -37,10 +36,9 @@ index 741f09b..63c9acf 100644
  	ary->ptr[i] = va_arg(ar, VALUE);
      }
 diff --git a/class.c b/class.c
-index 645d295..978df3f 100644
 --- a/class.c
 +++ b/class.c
-@@ -333,22 +333,24 @@ rb_define_attr(class, id, pub)
+@@ -349,22 +349,24 @@ rb_define_attr(class, id, pub)
      }
  }
  
@@ -72,7 +70,6 @@ index 645d295..978df3f 100644
      if (*p == '*') {
  	var = va_arg(vargs, VALUE*);
 diff --git a/error.c b/error.c
-index d1c465b..c83bd67 100644
 --- a/error.c
 +++ b/error.c
 @@ -13,7 +13,13 @@
@@ -166,8 +163,17 @@ index d1c465b..c83bd67 100644
 +/* extern void TypeError(); */
  
  void
- Check_Type(x, t)
-@@ -287,7 +285,7 @@ Init_Exception()
+ rb_check_type(x, t)
+@@ -267,7 +265,7 @@ exception(argc, argv)
+     int argc;
+     VALUE *argv;
+ {
+-    void ArgError();
++/* void ArgError(); */
+     VALUE v = Qnil;
+     int i;
+     ID id;
+@@ -341,7 +339,7 @@ Init_Exception()
      va_list args;\
      char buf[BUFSIZ];\
  \
@@ -176,14 +182,15 @@ index d1c465b..c83bd67 100644
      vsprintf(buf, fmt, args);\
      va_end(args);\
  \
-@@ -295,49 +293,37 @@ Init_Exception()
+@@ -349,50 +347,37 @@ Init_Exception()
  }
  
  void
 -Raise(exc, fmt, va_alist)
+-    VALUE exc;
 -    char *fmt;
 -    va_dcl
-+Raise(int exc, char *fmt, ...)
++Raise(VALUE exc, char *fmt, ...)
  {
      RAISE_ERROR(exc);
  }
@@ -232,7 +239,7 @@ index d1c465b..c83bd67 100644
  {
      RAISE_ERROR(eRuntimeError);
  }
-@@ -351,22 +337,18 @@ rb_notimplement()
+@@ -406,22 +391,18 @@ rb_notimplement()
  }
  
  void
@@ -259,10 +266,9 @@ index d1c465b..c83bd67 100644
      va_end(args);
  
 diff --git a/eval.c b/eval.c
-index 2f2ee59..4fa3a62 100644
 --- a/eval.c
 +++ b/eval.c
-@@ -1935,7 +1935,7 @@ f_retry()
+@@ -2242,7 +2242,7 @@ f_retry()
      JUMP_TAG2(TAG_RETRY, 0);
  }
  
@@ -271,8 +277,8 @@ index 2f2ee59..4fa3a62 100644
  static volatile voidfn rb_longjmp;
  #endif
  
-@@ -2755,14 +2755,16 @@ f_send(argc, argv, recv)
-     return rb_call(CLASS_OF(recv), recv, mid, argc, argv, 1);
+@@ -3144,14 +3144,16 @@ f_send(argc, argv, recv)
+     return vid;
  }
  
 +#ifdef __STDC__
@@ -293,7 +299,7 @@ index 2f2ee59..4fa3a62 100644
  {
      va_list ar;
      VALUE *argv;
-@@ -2772,7 +2774,7 @@ rb_funcall(recv, mid, n, va_alist)
+@@ -3161,7 +3163,7 @@ rb_funcall(recv, mid, n, va_alist)
  
  	argv = ALLOCA_N(VALUE, n);
  
@@ -303,31 +309,29 @@ index 2f2ee59..4fa3a62 100644
  	    argv[i] = va_arg(ar, VALUE);
  	}
 diff --git a/ruby.h b/ruby.h
-index f9d0c68..195320c 100644
 --- a/ruby.h
 +++ b/ruby.h
-@@ -305,9 +305,9 @@ char *rb_class2name();
- int rb_method_boundp();
+@@ -324,8 +324,8 @@ char *rb_class2name _((VALUE));
+ int rb_method_boundp _((VALUE,ID,int));
  
- VALUE rb_eval_string();
+ VALUE rb_eval_string _((char*));
 -VALUE rb_funcall();
-+VALUE rb_funcall(VALUE recv, ID mid, int n, ...);
- VALUE rb_funcall2();
 -int rb_scan_args();
++VALUE rb_funcall(VALUE recv, ID mid, int n, ...);
 +int rb_scan_args(int argc, VALUE *argv, char *fmt, ...);
  
- VALUE rb_ivar_get();
- VALUE rb_ivar_set();
-@@ -323,7 +323,7 @@ int rb_equal();
- 
- extern int verbose, debug;
+ VALUE rb_iv_get();
+ VALUE rb_iv_set();
+@@ -342,7 +342,7 @@ extern int verbose, debug;
+ int rb_safe_level();
+ void rb_set_safe_level _((int));
  
 -#ifdef __GNUC__
 +#if 0
  typedef void voidfn ();
  volatile voidfn Raise;
  volatile voidfn Fail;
-@@ -337,10 +337,10 @@ volatile voidfn rb_fatal;
+@@ -356,10 +356,10 @@ volatile voidfn rb_fatal;
  volatile voidfn rb_raise;
  volatile voidfn rb_notimplement;
  #else
@@ -335,14 +339,14 @@ index f9d0c68..195320c 100644
 -void Fail();
 -void Fatal();
 -void Bug();
-+void Raise(int exc, char *fmt, ...);
++void Raise(VALUE exc, char *fmt, ...);
 +void Fail(char *fmt, ...);
 +void Fatal(char *fmt, ...);
 +void Bug(char *fmt, ...);
  void WrongType();
  void rb_sys_fail();
  void rb_break();
-@@ -350,8 +350,8 @@ void rb_raise();
+@@ -369,8 +369,8 @@ void rb_raise();
  void rb_notimplement();
  #endif
  
@@ -354,10 +358,9 @@ index f9d0c68..195320c 100644
  #if defined(EXTLIB) && defined(USE_DLN_A_OUT)
  /* hook for external modules */
 diff --git a/struct.c b/struct.c
-index e9980d1..3581682 100644
 --- a/struct.c
 +++ b/struct.c
-@@ -141,12 +141,16 @@ make_struct(name, member)
+@@ -155,12 +155,16 @@ make_struct(name, member)
      return nstr;
  }
  
@@ -377,7 +380,7 @@ index e9980d1..3581682 100644
  {
      va_list ar;
      VALUE nm, ary;
-@@ -155,7 +159,7 @@ struct_define(name, va_alist)
+@@ -169,7 +173,7 @@ struct_define(name, va_alist)
      nm = str_new2(name);
      ary = ary_new();
  
@@ -386,7 +389,7 @@ index e9980d1..3581682 100644
      while (mem = va_arg(ar, char*)) {
  	ID slot = rb_intern(mem);
  	ary_push(ary, INT2FIX(slot));
-@@ -211,9 +215,7 @@ struct_alloc(class, values)
+@@ -225,9 +229,7 @@ struct_alloc(class, values)
  }
  
  VALUE
@@ -397,8 +400,8 @@ index e9980d1..3581682 100644
  {
      VALUE val, mem;
      int size;
-@@ -222,7 +224,7 @@ struct_new(class, va_alist)
-     val = rb_ivar_get(class, rb_intern("__size__"));
+@@ -236,7 +238,7 @@ struct_new(class, va_alist)
+     val = rb_iv_get(class, "__size__");
      size = FIX2INT(val); 
      mem = ary_new();
 -    va_start(args);

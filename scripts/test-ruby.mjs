@@ -72,7 +72,7 @@ function testRuby(entry) {
   );
   if (checks.curses) {
     check("sample/curses/", ["test", "-s", "curses/hello.rb"], expect(""));
-    check("curses", [ruby, "-e", 'require "curses"; print defined?(Curses.init_screen) ? "loaded\\n" : "missing\\n"'], expect("loaded\n"));
+    check("curses", [ruby, "-e", 'require "curses"; if defined? Curses.init_screen then print "loaded\\n" else print "missing\\n" end'], expect("loaded\n"));
   }
   if (repl) {
     // With an exit, as 1.4.6's readline spins at the end of a pipe (not of a terminal).

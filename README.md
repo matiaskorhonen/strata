@@ -173,7 +173,7 @@ Old Ruby releases are built separately from the guest image, for 32-bit x86 in a
 | --- | --- | --- |
 | 0.49 | July 1994 | The oldest release that survives, from before Ruby was public. |
 | 0.95 | December 1995 | The first public release. |
-| 1.0-961225 | December 1996 | The first 1.0. |
+| 1.0 | December 1997 | The last of 1.0 (1.0-971225). |
 | 1.2.6 | July 1999 | The last of 1.2, the first stable line after 1.0. |
 | 1.4.6 | August 2000 | The last of 1.4. |
 | 1.6.8 | December 2002 | The last of 1.6, and the last before 1.8. |
@@ -183,7 +183,7 @@ From 1.0 on, each release ships an interactive Ruby, installed under its own nam
 
 | Command | Runs | |
 | --- | --- | --- |
-| `eval-1.0-961225` | `sample/eval.rb` | Also `irb-1.0-961225`. A REPL in about 40 lines; Ctrl-C quits it. |
+| `eval-1.0` | `sample/eval.rb` | Also `irb-1.0`. A REPL in about 40 lines; Ctrl-C quits it. |
 | `rbc-1.2.6` | `sample/rbc.rb` | Also `irb-1.2.6`. irb's forerunner; Ctrl-C quits it. |
 | `irb-1.4.6` | `sample/irb.rb` | irb first shipped in 1.4.1, as a library, and 1.4.2 added this script to start it. |
 | `irb-1.6.8` | `bin/irb` | The first release to install `irb` as a command. |
@@ -191,7 +191,7 @@ From 1.0 on, each release ships an interactive Ruby, installed under its own nam
 
 The three irbs edit lines with their release's `readline` extension. 0.49 and 0.95 ship nothing of the kind.
 
-From 1.2, the `curses` extension is built too, with its demos in `~/samples/<version>/curses/` (`ruby-1.8.7-p374 ~/samples/1.8.7-p374/curses/rain.rb`).
+From 1.0, the `curses` extension is built too, with its demos in `~/samples/<version>/curses/` (`ruby-1.8.7-p374 ~/samples/1.8.7-p374/curses/rain.rb`).
 
 ```bash
 pnpm build:ruby

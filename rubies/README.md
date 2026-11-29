@@ -10,7 +10,7 @@ Everything about a version is in its `[[ruby]]` table in `rubies/versions.toml`,
 
    | Field | |
    | --- | --- |
-   | `version` | Lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit, since it names the Docker tag and the `ruby-<version>` command. Use the tarball's full name (`1.0-961225`, not `1.0`, which the later 1.0 snapshots also called themselves). |
+   | `version` | Lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit, since it names the Docker tag and the `ruby-<version>` command. Use the tarball's name (`1.8.7-p374`), except for 1.0, whose releases are only told apart by a date: that's `1.0`, and its full version (`1.0-971225`) is in its `notes`. |
    | `released` | The release date, as a TOML date (`1995-12-21`, unquoted), shown in the page's welcome. |
    | `url`, `sha256` | The release tarball and its SHA-256. |
    | `repl` | Optional: the interactive Ruby the release ships, as `{ command, script, readline }`. `command` is its name (`rbc`), installed as `<command>-<version>`; `script` is what it runs, relative to the install directory; `readline` (default `false`) is whether it edits lines with the release's `readline` extension. Unless `command` is `irb`, `irb-<version>` runs it too, after a notice saying what it is (see `repl.sh`). |
@@ -59,7 +59,7 @@ The build runs in a tmpfs copy of the source tree. Under emulation, as on Apple 
 
 After `make install`, the binary is stripped (1.2's `instruby.rb` no longer does, which left it at 1.7 MiB) and `libruby.a`, which 1.2 also installs for embedding Ruby in C programs, is removed, since the guest has no compiler.
 
-The only development headers in the build image beyond libc's are readline's and ncurses', so extensions that need another library (`dbm`, `gdbm`, `tcltklib`, and so on) are skipped. From 1.2, `curses` is built, and links against `libncurses` (not the wide-character `libncursesw`, so it only draws ASCII) and `libtinfo`; its demos, which `make install` leaves behind in `ext/curses/`, are copied to `sample/curses/`. From 1.4, `readline` is built, for irb's line editing, and links against `libreadline` and `libtinfo`. The guest image has those libraries. The rest link only against libc, and each extension is fetched only when a script `require`s it.
+The only development headers in the build image beyond libc's are readline's and ncurses', so extensions that need another library (`dbm`, `gdbm`, `tcltklib`, and so on) are skipped. From 1.0, `curses` is built, and links against `libncurses` (not the wide-character `libncursesw`, so it only draws ASCII) and `libtinfo`; its demos, which `make install` leaves behind in `ext/curses/`, are copied to `sample/curses/`. From 1.4, `readline` is built, for irb's line editing, and links against `libreadline` and `libtinfo`. The guest image has those libraries. The rest link only against libc, and each extension is fetched only when a script `require`s it.
 
 ## Size in the guest
 
@@ -69,10 +69,10 @@ What each version adds to the guest's 9p store, and what its first run after a p
 | --- | --- | --- | --- | --- |
 | 0.49 | 55 | 345 KiB | 112 KiB | 97 KiB (182 KiB with `libcrypt`) |
 | 0.95 | 58 | 434 KiB | 164 KiB | 130 KiB |
-| 1.0-961225 | 79 | 734 KiB | 277 KiB | 156 KiB |
+| 1.0 | 97 | 1,001 KiB | 370 KiB | 195 KiB |
 | 1.2.6 | 140 | 1,338 KiB | 467 KiB | 238 KiB |
 | 1.4.6 | 163 | 1,736 KiB | 598 KiB | 275 KiB |
 | 1.6.8 | 199 | 2,297 KiB | 781 KiB | 312 KiB |
 | 1.8.7-p374 | 720 | 10,554 KiB | 3,610 KiB | 412 KiB |
 
-An extension is fetched the first time a script `require`s it (8 KiB for 1.0's `md5`, 21 KiB for its `socket`), and from 1.2, so is a file from the standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4).
+An extension is fetched the first time a script `require`s it (9 KiB for 1.0's `md5`, 25 KiB for its `socket`), and from 1.2, so is a file from the standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4).
