@@ -31,18 +31,8 @@ import Base from "../../layouts/Base.astro";
 <style is:global>
   /* Global, since it's for the whole page, and for what the scripts and
      components put in it. */
-  @layer base, utils, components;
-
-  /* Not WebTUI's base.css: its resets would reach into the terminal. */
-  @import "../../styles/theme.css";
-  @import "@webtui/css/utils/box.css";
-  @import "@webtui/css/components/button.css";
-  @import "@webtui/css/components/popover.css";
-  @import "@webtui/css/components/progress.css";
 
   :root {
-    color-scheme: dark;
-    background: #101216;
     /* How much of the page's bottom an on-screen keyboard covers (src/keys.ts). */
     --keyboard: 0px;
     /* The strip below the terminal, which the keys bar floats in. */
@@ -56,7 +46,6 @@ import Base from "../../layouts/Base.astro";
   }
   html,
   body {
-    margin: 0;
     height: 100%;
   }
   #terminal {
@@ -139,18 +128,11 @@ import Base from "../../layouts/Base.astro";
   }
   #network-status {
     margin: 0;
+    /* The note's, not WebTUI's for paragraphs. */
+    font: inherit;
+    color: inherit;
   }
   #turnstile-widget:not(:empty) + #network-status:not(:empty) {
     margin-top: 8px;
-  }
-
-  /* Fade to and from the home page (global.css opts in the same way). */
-  @media (prefers-reduced-motion: no-preference) {
-    @view-transition {
-      navigation: auto;
-    }
-    ::view-transition-group(root) {
-      animation-duration: 0.2s;
-    }
   }
 </style>

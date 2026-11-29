@@ -2,7 +2,11 @@
 
 @import "@webtui/css/base.css";
 @import "@webtui/css/utils/box.css";
+@import "@webtui/css/components/button.css";
+@import "@webtui/css/components/popover.css";
+@import "@webtui/css/components/progress.css";
 @import "@webtui/css/components/typography.css";
+/* After base.css, whose defaults are in the same layer. */
 @import "./theme.css";
 
 body {
@@ -20,47 +24,16 @@ main {
   display: flex;
   flex-direction: column;
   gap: 1lh;
-  /* The art below scales to this width. */
+  /* Figlet.astro's art scales to this width. */
   container-type: inline-size;
-}
-
-.tagline {
-  margin-top: 1lh;
-  color: var(--foreground0);
-}
-
-section[box-] {
-  padding-inline: 2ch;
-}
-
-section h2 {
-  /* With shear-="top" the heading's row is the box's top edge, so it reads as
-     a titled pane; the background masks the border behind the text. */
-  width: fit-content;
-  padding: 0 1ch;
-  margin-left: -1ch;
-  background: var(--background0);
-  color: var(--foreground0);
-}
-
-section p + p {
-  margin-top: 1lh;
-}
-
-/* Inline code in prose reads as plain terminal text, not a chip. */
-section p code {
-  background: none;
-  padding: 0;
-  color: var(--foreground0);
 }
 
 a {
   color: var(--bright-blue);
 }
 
-/* Fade between this page and the VM's, which share a background, so going
-   to the VM reads as the screen clearing rather than a page load. The VM
-   page (pages/vm/index.astro) opts in too; both must. */
+/* Fade between the home page and the VM's, which share a background, so going
+   to the VM reads as the screen clearing rather than a page load. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
