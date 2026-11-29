@@ -29,6 +29,8 @@ function v86NodeBuiltins() {
 }
 
 export default defineConfig({
+  // For the absolute URLs in the pages' Open Graph metadata.
+  site: "https://strata.matiaskorhonen.fi",
   adapter: cloudflare({
     // Figlet (src/components/Figlet.astro) reads its fonts with node:fs.
     prerenderEnvironment: "node",

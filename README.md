@@ -119,7 +119,7 @@ The site is a Worker named `strata` on [Cloudflare Workers static assets](https:
 - **Uploads:** Wrangler skips files Cloudflare already has (by content hash), so a deploy that doesn't change the image uploads only a few small files.
 - **Going live:** the new version goes live all at once, so a visitor never gets an `fs.json` or state that points at `flat/` files that aren't there yet.
 - **Smoke checks:** after deploying, the job checks the cache headers below with `curl -I` and runs `tests/e2e/boot.spec.ts` against the live site (restore from the saved state, the welcome, the clock, `uname -m`).
-- **Custom domain:** `strata.matiaskorhonen.fi` is a `routes` entry with `"custom_domain": true` in `wrangler.jsonc`, so deploying sets up its DNS record and certificate. It isn't served on `workers.dev`. To add another domain, add it to `routes` and to the Turnstile widget's hostnames (see [Networking](docs/networking.md#setting-it-up)), and update `SITE_URL` (below) if it's the main one.
+- **Custom domain:** `strata.matiaskorhonen.fi` is a `routes` entry with `"custom_domain": true` in `wrangler.jsonc`, so deploying sets up its DNS record and certificate. It isn't served on `workers.dev`. To add another domain, add it to `routes` and to the Turnstile widget's hostnames (see [Networking](docs/networking.md#setting-it-up)), and update `SITE_URL` (below) and `site` in `astro.config.mjs` if it's the main one.
 
 ### Caching
 
@@ -205,7 +205,7 @@ images/debian/sysctl/      Guest sysctls
 rubies/                    The historic Rubies: their definitions and how they're built
 rubies/patches/<version>/  Patch series applied to each Ruby release
 scripts/                   Asset fetching, image, saved-state, Ruby and icon build scripts
-icons/                     Icon sources that aren't served themselves
+icons/                     Icon and Open Graph image sources that aren't served themselves
 public/                    Static files served as they are, and where the built guest image goes
 src/                       The VM page's client code
 src/pages/                 Astro pages and the Worker's endpoints

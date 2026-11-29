@@ -1,0 +1,3 @@
+# The VM page is also marked noindex (src/pages/vm/index.astro).
+User-agent: *
+Disallow: /vm
