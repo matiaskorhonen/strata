@@ -4,6 +4,8 @@
 import versions from "virtual:strata/rubies";
 import { rubyCommand } from "../rubies";
 
+type Props = Record<string, never>;
+
 const rubies = [...versions].sort((a, b) => a.released.localeCompare(b.released));
 ---
 
