@@ -18,6 +18,16 @@ import "../../style.css";
     <input id="upload-input" type="file" multiple hidden />
   </nav>
   <div id="terminal"></div>
+  <!-- Keys the browser keeps for itself, or a touch keyboard doesn't have. -->
+  <div id="keys" hidden>
+    <div id="keys-bar" role="toolbar" aria-label="Terminal keys" aria-keyshortcuts="Shift+F6" hidden></div>
+    <button id="keys-toggle" type="button" aria-label="Terminal keys" aria-controls="keys-bar" aria-expanded="false" title="Terminal keys (Shift+F6)">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="5.5" width="20" height="13" rx="2" />
+        <path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 14.5h.01M9.5 14.5h5M18 14.5h.01" />
+      </svg>
+    </button>
+  </div>
   <!-- How file transfers are going. -->
   <aside id="files" hidden aria-live="polite"></aside>
   <!-- Turnstile's widget, if it needs a click, and network notices. -->

@@ -23,6 +23,7 @@ import {
   syncClock,
   v86MachineOptions,
 } from "./guest";
+import { followKeyboard, showKeys } from "./keys";
 import { type FetchLike, type NetworkSession, networkSiteKey, type SessionState, startSession, watchForExpiry } from "./network";
 import { welcomeText } from "./rubies";
 import { SerialBatcher } from "./serial-batcher";
@@ -74,6 +75,7 @@ term.loadAddon(fit);
 term.open(document.getElementById("terminal")!);
 fit.fit();
 fit.observeResize();
+followKeyboard();
 term.focus();
 
 const DIM = (text: string) => `\x1b[2m${text}\x1b[0m\r\n`;
@@ -330,7 +332,16 @@ emulator.add_listener("serial0-output-byte", (byte) => {
   }
 });
 
-term.onData((data) => sendInput(utf8.encode(data)));
+const keys = showKeys({
+  root: document.getElementById("keys")!,
+  toggle: document.getElementById("keys-toggle") as HTMLButtonElement,
+  bar: document.getElementById("keys-bar")!,
+  terminal: term.element!,
+  send: (data) => sendInput(utf8.encode(data)),
+  applicationCursor: () => term.getMode(1),
+});
+term.attachCustomKeyEventHandler(keys.shortcut);
+term.onData((data) => sendInput(utf8.encode(keys.typed(data))));
 
 // Handles for debugging from the console and for the end-to-end tests.
 Object.assign(window, { strata: { emulator, term, bootMode: plan.mode, network, disk, diskStatus, files } });
