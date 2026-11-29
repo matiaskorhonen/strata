@@ -1,8 +1,8 @@
 ---
-// The Rubies in rubies/versions.toml, oldest first, with the command that
-// runs each one in the guest.
+// The Rubies in rubies/versions.toml, oldest first, as the command that runs
+// each one in the guest, linked to the version's page.
 import versions from "virtual:strata/rubies";
-import { rubyCommand } from "../rubies";
+import { rubyCommand, rubyPath } from "../rubies";
 
 type Props = Record<string, never>;
 
@@ -13,7 +13,7 @@ const rubies = [...versions].sort((a, b) => a.released.localeCompare(b.released)
   {
     rubies.map(({ version, released }) => (
       <li>
-        <code>{rubyCommand(version)}</code> <span class="dim">released <time datetime={released}>{released}</time></span>
+        <a href={rubyPath(version)}><code>{rubyCommand(version)}</code></a> <span class="dim">released <time datetime={released}>{released}</time></span>
       </li>
     ))
   }
@@ -32,7 +32,7 @@ const rubies = [...versions].sort((a, b) => a.released.localeCompare(b.released)
     text-indent: 0;
     background: none;
     padding: 0;
-    color: var(--foreground0);
+    color: inherit;
     font-weight: var(--font-weight-bold);
   }
 

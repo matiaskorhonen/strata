@@ -1,20 +1,16 @@
 ---
-// The VM page's top bar: the way home, the disk's status and the upload button.
-import DiskStatus from "./DiskStatus.astro";
-import UploadButton from "./UploadButton.astro";
-
-type Props = Record<string, never>;
+// The bar at the top of every page but home: the way home, and whatever else
+// the page puts in it.
 ---
 
 <nav aria-label="Site">
-  <a href="../">home</a>
-  <DiskStatus />
-  <UploadButton />
+  <a href="/">home</a>
+  <slot />
 </nav>
 
 <style>
-  /* The top nav sits in the strip above the terminal (its 2lh top inset), with
-     its text at the terminal's left edge, so the terminal stays where it is. */
+  /* It sits in the 2lh above the page's text or the VM's terminal, with its own
+     text at their left edge, so they stay where they are on the home page. */
   nav {
     position: fixed;
     top: 0;
@@ -24,6 +20,8 @@ type Props = Record<string, never>;
     padding-inline: 2ch;
     display: flex;
     align-items: center;
+    /* For the text that scrolls under it. */
+    background: var(--background0);
     /* So the popover is above the terminal and the notes. */
     z-index: 2;
     font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, TomlDate } from "smol-toml";
 import * as v from "valibot";
-import { rubyCommand, shellQuote } from "../src/rubies.ts";
+import { patchName, rubyCommand, shellQuote } from "../src/rubies.ts";
 
 // Shared with the page, which shows the list of versions.
 export { rubyCommand, shellQuote };
@@ -185,9 +185,6 @@ export function patchFiles(version: string, dir = patchesDir): string[] {
     throw err;
   }
 }
-
-/** A patch's name without its number, which `sameAs` matches on. */
-const patchName = (file: string) => file.replace(/^\d+-/, "");
 
 /** Where something is, as `"1.8.7".checks.samples[0].output`, naming the entry by its version. */
 function where(data: unknown, path: Path): string {

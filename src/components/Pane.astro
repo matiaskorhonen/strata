@@ -1,0 +1,44 @@
+---
+// A box with its heading in its top edge.
+interface Props {
+  /** The heading's anchor. */
+  id: string;
+  title: string;
+}
+
+const { id, title } = Astro.props;
+---
+
+<section box-="round" shear-="top" aria-labelledby={id}>
+  <h2 {id}>{title}</h2>
+  <slot />
+</section>
+
+<style>
+  section {
+    padding-inline: 2ch;
+  }
+
+  h2 {
+    /* With shear-="top" the heading's row is the box's top edge, so it reads as
+       a titled pane; the background masks the border behind the text. */
+    width: fit-content;
+    padding: 0 1ch;
+    margin-left: -1ch;
+    background: var(--background0);
+    color: var(--foreground0);
+    text-transform: lowercase;
+  }
+
+  section :global(p + p) {
+    margin-top: 1lh;
+  }
+
+  /* Inline code in prose reads as plain terminal text, not a chip. */
+  section :global(p code) {
+    display: inline;
+    background: none;
+    padding: 0;
+    color: var(--foreground0);
+  }
+</style>

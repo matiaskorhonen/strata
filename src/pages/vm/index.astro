@@ -3,11 +3,13 @@
 import "@fontsource/monaspace-neon/400-italic.css";
 import "@fontsource/monaspace-neon/700-italic.css";
 import "@wterm/dom/src/terminal.css";
+import DiskStatus from "../../components/DiskStatus.astro";
 import DropOverlay from "../../components/DropOverlay.astro";
 import KeysBar from "../../components/KeysBar.astro";
 import NetworkNotice from "../../components/NetworkNotice.astro";
 import Notes from "../../components/Notes.astro";
 import TopNav from "../../components/TopNav.astro";
+import UploadButton from "../../components/UploadButton.astro";
 import Base from "../../layouts/Base.astro";
 ---
 
@@ -16,7 +18,10 @@ import Base from "../../layouts/Base.astro";
   description="A root shell on a 32-bit x86 Debian guest with historic Rubies, running in your browser."
   noindex
 >
-  <TopNav />
+  <TopNav>
+    <DiskStatus />
+    <UploadButton />
+  </TopNav>
   <div id="terminal"></div>
   <KeysBar />
   <Notes />
