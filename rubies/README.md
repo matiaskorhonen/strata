@@ -43,13 +43,13 @@ Everything about a version is in its `[[ruby]]` table in `rubies/versions.toml`,
 
 ### Markdown in `notes` and `why`
 
-They're GitHub-flavoured Markdown, for the site to render later (nothing renders them yet):
+They're GitHub-flavoured Markdown, rendered on the version's page on the site (`/rubies/<version>/`, by `scripts/rubies-loader.ts` and `src/pages/rubies/[version].astro`):
 
 - **Literal strings only** (`'''...'''`), so backslashes and quotes inside code spans need no escaping.
 - **Lines wrapped at about 76 columns.** Markdown joins wrapped lines into one paragraph, and a blank line starts a new one.
-- **No `#` or `##` headings**, which the validator rejects: whatever renders the notes adds the `## Ruby <version>` heading itself. Subsections start at `###`.
-- **No patch tables in `notes`**: they're built from `patches`.
-- **Links that work from both here and the site**: a relative path to a file in the repository (`README.md#shared-build-settings`) or an absolute GitHub URL, rather than an anchor in this README. Links to another version use `#ruby-<version>`.
+- **No `#` or `##` headings**, which the validator rejects: the page adds the headings above them itself. Subsections start at `###`.
+- **No patch lists in `notes`**: the page's is built from `patches`.
+- **Links that work from both here and the site**: a relative path to a file in the repository (`README.md#shared-build-settings`) or an absolute GitHub URL, rather than an anchor in this README. Links to another version use `#ruby-<version>`, which becomes a link to its page.
 
 ## Shared build settings
 

@@ -1,6 +1,7 @@
 ---
 import BootPrompt from "../components/BootPrompt.astro";
 import Figlet from "../components/Figlet.astro";
+import Pane from "../components/Pane.astro";
 import RubyList from "../components/RubyList.astro";
 import Base from "../layouts/Base.astro";
 ---
@@ -12,8 +13,7 @@ import Base from "../layouts/Base.astro";
       <p class="tagline">Historic Rubies, running in your browser.</p>
     </header>
 
-    <section box-="round" shear-="top" aria-labelledby="about">
-      <h2 id="about">About</h2>
+    <Pane id="about" title="About">
       <p>
         Strata runs Ruby's earliest releases in your browser, with nothing to install. You can find
         the original sample scripts each version shipped with in <code>~/samples/</code> or you can
@@ -23,12 +23,11 @@ import Base from "../layouts/Base.astro";
         Under the hood is a small Debian guest in <a href="https://github.com/copy/v86">v86</a>, an x86
         emulator compiled to WebAssembly.
       </p>
-    </section>
+    </Pane>
 
-    <section box-="round" shear-="top" aria-labelledby="rubies">
-      <h2 id="rubies">Rubies</h2>
+    <Pane id="rubies" title="Rubies">
       <RubyList />
-    </section>
+    </Pane>
 
     <BootPrompt href="./vm/" />
   </main>
@@ -37,32 +36,6 @@ import Base from "../layouts/Base.astro";
 <style>
   .tagline {
     margin-top: 1lh;
-    color: var(--foreground0);
-  }
-
-  section[box-] {
-    padding-inline: 2ch;
-  }
-
-  section h2 {
-    /* With shear-="top" the heading's row is the box's top edge, so it reads as
-       a titled pane; the background masks the border behind the text. */
-    width: fit-content;
-    padding: 0 1ch;
-    margin-left: -1ch;
-    background: var(--background0);
-    color: var(--foreground0);
-    text-transform: lowercase;
-  }
-
-  section p + p {
-    margin-top: 1lh;
-  }
-
-  /* Inline code in prose reads as plain terminal text, not a chip. */
-  section p code {
-    background: none;
-    padding: 0;
     color: var(--foreground0);
   }
 </style>

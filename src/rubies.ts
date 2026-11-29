@@ -7,6 +7,19 @@ export function rubyCommand(version: string): string {
   return `ruby-${version}`;
 }
 
+/** Where a version's page is on the site. */
+export function rubyPath(version: string): string {
+  return `/rubies/${version}/`;
+}
+
+/**
+ * A patch's name without its number, which `sameAs` matches on, and its anchor
+ * on the version's page.
+ */
+export function patchName(file: string): string {
+  return file.replace(/^\d+-/, "");
+}
+
 /** Quotes a string as one word for a POSIX shell. */
 export function shellQuote(s: string): string {
   return `'${s.replaceAll("'", `'\\''`)}'`;
