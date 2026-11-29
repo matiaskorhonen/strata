@@ -18,6 +18,13 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* WebTUI leaves code in the browser's monospace font, whose cells and
+   ligatures can differ: WebKit draws the "fi" in "configure" as a ligature one
+   cell wide but leaves room for two, so there's a stray space after it. */
+code {
+  font-family: inherit;
+}
+
 main {
   /* An 80-column text column, plus the 2ch of padding a side, at the left
      edge as a terminal's output would be. */
