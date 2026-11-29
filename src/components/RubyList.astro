@@ -7,13 +7,15 @@ import { rubyCommand, rubyPath } from "../rubies";
 type Props = Record<string, never>;
 
 const rubies = [...versions].sort((a, b) => a.released.localeCompare(b.released));
+// The commands' column, in characters, so the dates line up after it.
+const commandWidth = Math.max(...rubies.map(({ version }) => rubyCommand(version).length));
 ---
 
-<ul marker-="open tree">
+<ul marker-="open tree" style={`--command-width: ${commandWidth}`}>
   {
     rubies.map(({ version, released }) => (
       <li>
-        <a href={rubyPath(version)}><code>{rubyCommand(version)}</code></a> <span class="dim">released <time datetime={released}>{released}</time></span>
+        <span class="command"><a href={rubyPath(version)}><code>{rubyCommand(version)}</code></a></span> <span class="dim"><span class="label">released </span><time datetime={released}>{released}</time></span>
       </li>
     ))
   }
@@ -27,9 +29,17 @@ const rubies = [...versions].sort((a, b) => a.released.localeCompare(b.released)
     text-indent: -2ch;
   }
 
-  code {
-    /* text-indent is inherited, and WebTUI makes code an inline-block. */
+  .command {
+    /* Pads the command, as the VM's welcome does: with the space after it, two
+       columns before the date. It's outside the link, so the padding isn't
+       clickable. */
+    display: inline-block;
+    min-width: calc((var(--command-width) + 1) * 1ch);
+    /* text-indent is inherited, and this and WebTUI's code are inline-blocks. */
     text-indent: 0;
+  }
+
+  code {
     background: none;
     padding: 0;
     color: inherit;
@@ -39,5 +49,17 @@ const rubies = [...versions].sort((a, b) => a.released.localeCompare(b.released)
   .dim {
     color: var(--foreground2);
     white-space: nowrap;
+  }
+
+  /* On a phone, just the date, one column after the longest command, so that
+     a row fits on one line at 320px. The container is the page's main. */
+  @container (width < 48ch) {
+    .command {
+      min-width: calc(var(--command-width) * 1ch);
+    }
+
+    .label {
+      display: none;
+    }
   }
 </style>
