@@ -150,6 +150,25 @@ test("Ctrl+W cuts in mg", async () => {
   expect(await run(page, "cat /tmp/search.txt")).toBe("two\nxthree\n");
 });
 
+test("on a Mac, characters typed with Option reach the guest as they are", async ({ browser }) => {
+  // Its own boot: the page looks at the platform as it loads.
+  await page.close();
+  page = await browser.newPage();
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+  await openVM(page);
+  const got = await bytes(9, async () => {
+    const cdp = await page.context().newCDPSession(page);
+    for (const [key, code] of [["[", "Digit8"], ["|", "Digit7"], ["@", "KeyL"], ["∫", "KeyB"]]) {
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 1, key, code, text: key });
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 1, key, code });
+    }
+    // Where Option types nothing else, it's still Meta.
+    await page.keyboard.press("Alt+b");
+    await page.keyboard.type("x");
+  });
+  expect(got).toBe("5b 7c 40 e2 88 ab 1b 62 78");
+});
+
 test("on a touch screen, the bar starts open and tapping sends arrows", async ({ browser }) => {
   // Its own boot: the pointer is the context's.
   await page.close();

@@ -57,6 +57,17 @@ export function modifyKey(data: string, { ctrl, alt }: Modifiers): string | unde
   return alt ? `\x1b${key}` : key;
 }
 
+/**
+ * Whether a keydown on a Mac types a character with Option, which layouts need
+ * for the likes of "[", "|" and "@". Option is also reported as Alt, so the
+ * character isn't a Meta key. A plain letter or digit is: Option makes other
+ * characters of those.
+ */
+export function typedWithOption(event: Pick<KeyboardEvent, "key" | "altKey" | "ctrlKey" | "metaKey">): boolean {
+  const { key, altKey, ctrlKey, metaKey } = event;
+  return altKey && !ctrlKey && !metaKey && [...key].length === 1 && !/^[a-z0-9]$/i.test(key);
+}
+
 export interface Key {
   /** Its button's data-key. */
   id: string;

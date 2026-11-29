@@ -30,7 +30,7 @@ import {
   syncClock,
   v86MachineOptions,
 } from "./guest";
-import { followKeyboard, showKeys } from "./keys";
+import { followKeyboard, showKeys, typedWithOption } from "./keys";
 import { type FetchLike, type NetworkSession, networkSiteKey, type SessionState, startSession, watchForExpiry } from "./network";
 import { showNetwork } from "./network-status";
 import { welcomeText } from "./rubies";
@@ -330,6 +330,19 @@ term.onData = (data) => {
   const plain = data === SHIFT_ENTER && !core.kittyKeyboardFlags() ? "\r" : data;
   sendInput(utf8.encode(keys.typed(plain)));
 };
+
+// On a Mac, wterm takes Option for Meta and sends an ESC before the character
+// it typed. Keep the key from it, and the browser puts the character in the
+// textarea, from where wterm sends it as it is.
+if (/^(Mac|iP)/.test(navigator.platform)) {
+  term.element.addEventListener(
+    "keydown",
+    (event) => {
+      if (!event.isComposing && typedWithOption(event)) event.stopPropagation();
+    },
+    { capture: true },
+  );
+}
 
 // Selecting text takes the focus from the terminal's textarea, and wterm leaves
 // it like that to keep the selection, so what's typed next would be lost. Give

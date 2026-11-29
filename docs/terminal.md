@@ -2,9 +2,10 @@
 
 The terminal is [wterm](https://wterm.dev): `@wterm/ghostty` runs libghostty (a separate wasm file), and `@wterm/dom` renders its screen as DOM text, so selection, copying and the browser's find work on what's mounted (the screen and the part of the history near it), and assistive technology has something to read. It keeps 10,000 lines of history. Its colours and font are custom properties on `#terminal` in `src/pages/vm/index.astro`: libghostty's palette rather than wterm's own, which the home page's accents match.
 
-Two things wterm does are worked around in `src/main.ts`:
+Three things wterm does are worked around in `src/main.ts`:
 
 - It sends Shift+Enter as `CSI 13;2u`, which the guest's programs don't ask for, so the page sends Enter.
+- It takes Option on a Mac for Meta, and sends `ESC [` for the `[` that many layouts type with Option. The page has the browser type the character instead, so Option isn't Meta on a Mac (the keys bar has Alt).
 - Selecting text takes the focus from its textarea, so the page puts it back (and passes on the key) when something is typed.
 
 ## Its size
@@ -22,7 +23,7 @@ Readline turns off the tty's echo while it edits a line, so keystrokes that arri
 Some keys never reach the guest from the keyboard:
 
 - Browsers keep a few shortcuts for themselves, and a page can't take them over: on Windows and Linux, Ctrl+W, Ctrl+N and Ctrl+T among them (on a Mac those are Cmd, and Ctrl gets through).
-- wterm 0.6.1 leaves Ctrl+V to paste, even on a Mac ([vercel-labs/wterm#267](https://github.com/vercel-labs/wterm/issues/267)). On a Mac, Option with a letter may send the character it types (`∫`) rather than Meta.
+- wterm 0.6.1 leaves Ctrl+V to paste, even on a Mac ([vercel-labs/wterm#267](https://github.com/vercel-labs/wterm/issues/267)). On a Mac, Option types characters (see above), so it isn't Meta.
 - After Esc, wterm leaves Tab and Shift+Tab to the browser, so that there's a way out of the terminal from the keyboard.
 - Touch keyboards have no Esc, Tab, Ctrl, Alt or arrows.
 
