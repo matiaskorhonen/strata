@@ -255,3 +255,5 @@ The guest kernel isn't pinned: it's whatever `linux-image-686` bookworm has at b
 To update v86, bump the npm version, set `commit` in `v86.lock.json` to the commit in the package's version string (`npm view v86 version`), and update the checksums.
 
 The guest image is adapted from v86's [`tools/docker/debian`](https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/tools/docker/debian) example.
+
+The icons in the VM page's top bar are from [Memory](https://github.com/Pictogrammers/Memory) by Pictogrammers (`@pictogrammers/memory-svg`), under the Apache License 2.0.

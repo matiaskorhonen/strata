@@ -108,9 +108,10 @@ nav :focus-visible {
   outline: 2px solid var(--bright-blue);
   outline-offset: 2px;
 }
-/* The icons are pixel art on a 22 × 22 grid (src/icons/memory). */
+/* The icons (@pictogrammers/memory-svg) are pixel art on a 22 × 22 grid. */
 nav svg {
   flex: none;
+  fill: currentColor;
   width: 22px;
   height: 22px;
   shape-rendering: crispEdges;
