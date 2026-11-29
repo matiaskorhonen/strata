@@ -24,6 +24,18 @@ describe("welcomeText", () => {
     expect(lines).toContain("Try: ruby-1.0 -e 'p 1'");
   });
 
+  it("says which Rubies have an irb-<version>", () => {
+    const lines = plain(
+      welcomeText([
+        { ...ruby("1.0", "1996-12-25"), irb: true },
+        { ...ruby("0.95", "1995-12-21"), irb: false },
+        { ...ruby("1.2.6", "1999-07-15"), irb: true },
+      ]),
+    );
+    expect(lines).toContain("For an interactive Ruby, run irb-<version> (from 1.0 on).");
+    expect(plain(welcomeText([ruby("0.95", "1995-12-21")])).join()).not.toContain("irb");
+  });
+
   it("points at each release's samples", () => {
     const lines = plain(welcomeText([ruby("0.95", "1995-12-21")]));
     expect(lines).toContain("Each release's example scripts are in ~/samples/<version>/.");

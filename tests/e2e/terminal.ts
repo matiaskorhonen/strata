@@ -208,4 +208,5 @@ export async function expectWelcome(page: Page) {
     expect(text).toMatch(new RegExp(`^  ${rubyCommand(version).replaceAll(".", "\\.")} +released ${released}$`, "m"));
   }
   expect(text).toMatch(/^Try: ruby-\S+ -e /m);
+  expect(text).toMatch(/^For an interactive Ruby, run irb-<version> /m);
 }

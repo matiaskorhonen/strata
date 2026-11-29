@@ -27,10 +27,11 @@ export function rubies(): Plugin {
       for (const { version } of versions) {
         for (const file of patchFiles(version)) this.addWatchFile(join(patchesDir, version, file));
       }
-      const page: WelcomeRuby[] = versions.map(({ version, released, checks }) => ({
+      const page: WelcomeRuby[] = versions.map(({ version, released, checks, repl }) => ({
         version,
         released,
         checks: { oneLiner: { code: checks.oneLiner.code } },
+        irb: repl !== undefined,
       }));
       return `export default ${JSON.stringify(page)};`;
     },
