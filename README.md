@@ -219,7 +219,7 @@ src/layouts/Base.astro     The <head> every page shares
 src/components/            Figlet art, the list of Rubies and the boot prompt on the home page
 src/styles/theme.css       WebTUI's colours and font, for every page
 src/styles/global.css      The home page's WebTUI layers and imports, and layout
-src/style.css              The VM page's styles
+src/styles/vm.css          The VM page's styles
 src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.ts

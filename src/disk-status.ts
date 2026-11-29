@@ -13,7 +13,7 @@ const PROBLEM_MS = 20_000;
 const HIGH = 0.8;
 const CRITICAL = 0.9;
 
-/** What the icons show: #disk's data-kind, which style.css goes by. */
+/** What the icons show: #disk's data-kind, which styles/vm.css goes by. */
 type Kind = "kept" | "busy" | "retrying" | "lost" | "failed";
 
 /** In MiB, without the unit. */
