@@ -10,7 +10,7 @@ Everything about a version is in its `[[ruby]]` table in `rubies/versions.toml`,
 
    | Field | |
    | --- | --- |
-   | `version` | Lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit, since it names the Docker tag and the `ruby-<version>` command. Use the tarball's name (`1.8.7-p374`), except for 1.0, whose releases are only told apart by a date: that's `1.0`, and its full version (`1.0-971225`) is in its `notes`. |
+   | `version` | Lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit, since it names the Docker tag and the `ruby-<version>` command. Without a patch level or date: 1.8.7-p374 is `1.8.7`, and 1.0-971225 is `1.0`, with the full version in their `notes`. |
    | `released` | The release date, as a TOML date (`1995-12-21`, unquoted), shown in the page's welcome. |
    | `url`, `sha256` | The release tarball and its SHA-256. |
    | `repl` | Optional: the interactive Ruby the release ships, as `{ command, script, readline }`. `command` is its name (`rbc`), installed as `<command>-<version>`; `script` is what it runs, relative to the install directory; `readline` (default `false`) is whether it edits lines with the release's `readline` extension. Unless `command` is `irb`, `irb-<version>` runs it too, after a notice saying what it is (see `repl.sh`). |
@@ -73,6 +73,6 @@ What each version adds to the guest's 9p store, and what its first run after a p
 | 1.2.6 | 140 | 1,338 KiB | 467 KiB | 238 KiB |
 | 1.4.6 | 163 | 1,736 KiB | 598 KiB | 275 KiB |
 | 1.6.8 | 199 | 2,297 KiB | 781 KiB | 312 KiB |
-| 1.8.7-p374 | 720 | 10,554 KiB | 3,610 KiB | 412 KiB |
+| 1.8.7 | 720 | 10,554 KiB | 3,610 KiB | 412 KiB |
 
 An extension is fetched the first time a script `require`s it (9 KiB for 1.0's `md5`, 25 KiB for its `socket`), and from 1.2, so is a file from the standard library (`lib/ruby/*.rb`, or `lib/ruby/<major.minor>/*.rb` from 1.4).

@@ -581,17 +581,18 @@ upstreamNote = "It stops at 1.6.8."
 
 
 [[ruby]]
-version = "1.8.7-p374"
+version = "1.8.7"
 released = 2013-06-27
 url = "https://cache.ruby-lang.org/pub/ruby/1.8/ruby-1.8.7-p374.tar.gz"
 sha256 = "876eeeaaeeab10cbf4767833547d66d86d6717ef48fd3d89e27db8926a65276c"
 repl = { command = "irb", script = "bin/irb", readline = true }
 
 notes = '''
-The last release of 1.8 (27 June 2013), and of Matz's original
-interpreter: 1.9 replaced its evaluator with YARV. It needs no patches:
-all-ruby's one patch for 1.8.7, `math-define-erange`, stops at p22. It
-builds with GCC 12 using the same `CC` as the others, although all-ruby
+This is 1.8.7-p374, the last release of 1.8 (27 June 2013), and of Matz's
+original interpreter: 1.9 replaced its evaluator with YARV. `RUBY_VERSION`
+is just `1.8.7`; `ruby-1.8.7 -v` prints the patch level too. It needs no
+patches: all-ruby's one patch for 1.8.7, `math-define-erange`, stops at p22.
+It builds with GCC 12 using the same `CC` as the others, although all-ruby
 builds 1.8.6 and 1.8.7 on bullseye.
 
 It's much bigger than the rest: 720 files and 10.3 MiB installed (3.5 MiB
@@ -608,7 +609,7 @@ out below 2.4.)
 
 `make install` also puts `erb`, `irb`, `rdoc`, `ri` and `testrb` in
 `bin/`. Only `ruby` and `irb` have a command on the PATH, but the others run
-by their full path, as `/opt/ruby/1.8.7-p374/bin/erb`.
+by their full path, as `/opt/ruby/1.8.7/bin/erb`.
 
 `sample/test.rb` passes in full. Unlike 1.2 to 1.6, Ctrl-C prints
 `Interrupt` and then kills the interpreter with SIGINT, so the exit status

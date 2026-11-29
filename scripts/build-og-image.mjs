@@ -14,7 +14,7 @@ import { chromium } from "@playwright/test";
 
 const url = new URL("/vm/", process.argv[2] ?? "http://localhost:4321/");
 const out = join(import.meta.dirname, "../public/og-image.png");
-const commands = [`ruby-1.8.7-p374 -e 'puts "Hello from Ruby #{RUBY_VERSION}"'`, "ruby-0.49 -v"];
+const commands = [`ruby-1.8.7 -e 'puts "Hello from Ruby #{RUBY_VERSION}"'`, "ruby-0.49 -v"];
 const background = "#101216"; // --background0 in src/styles/theme.css
 
 /** Wide enough not to wrap the welcome, and tall enough not to scroll. */
