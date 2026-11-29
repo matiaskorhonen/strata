@@ -29,10 +29,11 @@ import Base from "../../layouts/Base.astro";
   :root {
     /* How much of the page's bottom an on-screen keyboard covers (src/keys.ts). */
     --keyboard: 0px;
-    /* The strip below the terminal, which the keys bar floats in. */
-    --bottom-strip: 2lh;
+    /* The strip below the terminal, which the keys bar floats in: its 28px
+       keys, 2ch from the bottom as from the right, and a gap above them. */
+    --bottom-strip: calc(2ch + 28px + 4px);
   }
-  /* Keys big enough to tap need more than the 2lh. */
+  /* Keys big enough to tap need more. */
   @media (pointer: coarse) {
     :root {
       --bottom-strip: 56px;

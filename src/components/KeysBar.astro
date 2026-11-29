@@ -1,6 +1,7 @@
 ---
 // Keys the browser keeps for itself, or a touch keyboard doesn't have. keys.ts
 // has the keys, what they do, and the license of the bar they're ported from.
+import Keyboard from "../icons/dinkie/keyboard.svg";
 import { KEYS } from "../keys";
 
 // One stop in the tab order; the arrow keys move along the bar.
@@ -29,10 +30,8 @@ const first = KEYS[0][0];
     }
   </div>
   <button id="keys-toggle" type="button" aria-label="Terminal keys" aria-controls="keys-bar" aria-expanded="false" title="Terminal keys (Shift+F6)">
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="2" y="5.5" width="20" height="13" rx="2" />
-      <path d="M6 9.5h.01M10 9.5h.01M14 9.5h.01M18 9.5h.01M6 14.5h.01M9.5 14.5h5M18 14.5h.01" />
-    </svg>
+    {/* Pixel art on a 12 × 12 grid, at twice the size. The drawing is half a cell off its middle, which the viewBox makes up for. */}
+    <Keyboard viewBox="-0.5 0.5 12 12" width="24" height="24" shape-rendering="crispEdges" aria-hidden="true" />
   </button>
 </div>
 
@@ -42,7 +41,7 @@ const first = KEYS[0][0];
   #keys {
     position: fixed;
     right: 2ch;
-    bottom: calc(var(--keyboard) + 4px);
+    bottom: calc(var(--keyboard) + 2ch);
     max-width: calc(100% - 4ch);
     display: flex;
     gap: 4px;
@@ -67,9 +66,10 @@ const first = KEYS[0][0];
   #keys-bar .gap {
     flex: none;
     width: 1px;
-    margin: 6px 2px;
-    background: #3b4252;
+    margin: 5px 2px;
+    background: var(--background3);
   }
+  /* Flat blocks, as the disk's button in the top bar is (DiskStatus.astro). */
   #keys button {
     flex: none;
     /* Not WebTUI's underline on focus. */
@@ -77,13 +77,11 @@ const first = KEYS[0][0];
     box-sizing: border-box;
     min-width: 28px;
     height: 28px;
-    padding: 0 6px;
+    padding: 0 1ch;
     font: inherit;
-    font-size: 12px;
-    color: #d8dee9;
-    background: #1b1f26;
-    border: 1px solid #3b4252;
-    border-radius: 6px;
+    color: var(--foreground1);
+    background: var(--background1);
+    border: 0;
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -93,31 +91,30 @@ const first = KEYS[0][0];
   /* Not on touch screens, where it would stay after a tap. */
   @media (hover: hover) {
     #keys button:hover {
-      border-color: #7aa6da;
+      background: var(--background2);
     }
   }
   #keys button:active {
-    background: #3b4252;
+    background: var(--background3);
   }
   /* Inside the edge: the bar scrolls, so it would cut off an outline around it. */
   #keys button:focus-visible {
-    outline: 2px solid #7aa6da;
+    outline: 2px solid var(--bright-blue);
     outline-offset: -2px;
   }
   #keys button[aria-pressed="true"] {
-    color: #101216;
-    background: #d8dee9;
-    border-color: #d8dee9;
+    color: var(--background0);
+    background: var(--foreground0);
   }
   #keys-toggle {
     display: grid;
     place-items: center;
   }
   #keys #keys-toggle {
-    color: #8a93a3;
+    padding: 0 4px;
   }
   #keys #keys-toggle[aria-expanded="true"] {
-    color: #7aa6da;
+    color: var(--bright-blue);
   }
   @media not (pointer: coarse) {
     #keys .touch {
@@ -133,7 +130,6 @@ const first = KEYS[0][0];
     #keys button {
       min-width: 40px;
       height: 40px;
-      font-size: 14px;
     }
     /* There's more to scroll to: fade the keys out before the toggle. */
     #keys-bar {

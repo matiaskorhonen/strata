@@ -234,3 +234,5 @@ To update v86, bump the npm version, set `commit` in `v86.lock.json` to the comm
 The guest image is adapted from v86's [`tools/docker/debian`](https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/tools/docker/debian) example.
 
 The icons in the VM page's top bar are from [Memory](https://github.com/Pictogrammers/Memory) by Pictogrammers (`@pictogrammers/memory-svg`), under the Apache License 2.0.
+
+The icon of the keys bar's button is from [Dinkie Icons](https://github.com/atelier-anchor/dinkie-icons) by atelierAnchor, under the MIT License (`src/icons/dinkie/LICENSE`).
