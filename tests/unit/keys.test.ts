@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modifyKey } from "../../src/keys";
+import { modifyKey, typedWithOption } from "../../src/keys";
 
 const CTRL = { ctrl: true, alt: false };
 const ALT = { ctrl: false, alt: true };
@@ -42,5 +42,24 @@ describe("modifyKey", () => {
     for (const data of ["ls -l", "", "\x1b[12;40R", "\x1b[?62;22c", "\x1b[I", "\x1b[O"]) {
       expect(modifyKey(data, CTRL), JSON.stringify(data)).toBeUndefined();
     }
+  });
+});
+
+describe("typedWithOption", () => {
+  const key = (key: string, modifiers = {}) =>
+    typedWithOption({ key, altKey: true, ctrlKey: false, metaKey: false, ...modifiers });
+
+  it("is true of what Option types", () => {
+    for (const typed of ["[", "|", "@", "{", "\\", "~", "∫", "é"]) expect(key(typed), typed).toBe(true);
+  });
+
+  it("is false of letters, digits and named keys, which stay Meta keys", () => {
+    for (const other of ["b", "F", "8", "ArrowLeft", "Backspace", "Dead"]) expect(key(other), other).toBe(false);
+  });
+
+  it("is false without Option, and with Ctrl or Cmd", () => {
+    expect(key("[", { altKey: false })).toBe(false);
+    expect(key("[", { ctrlKey: true })).toBe(false);
+    expect(key("[", { metaKey: true })).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 
 Run Ruby's earliest releases in the browser, from 0.49 (1994) to 1.8.7 (2013), with nothing to install. Each one is built from its original source for 32-bit x86 and runs in a terminal at a root shell, alongside its bundled sample scripts (see [Historic Rubies](#historic-rubies)).
 
-To make that work, the page runs a small Debian guest in [v86](https://github.com/copy/v86), an x86 emulator in WebAssembly, and shows its serial console in a [ghostty-web](https://github.com/coder/ghostty-web) terminal:
+To make that work, the page runs a small Debian guest in [v86](https://github.com/copy/v86), an x86 emulator in WebAssembly, and shows its serial console in a [wterm](https://wterm.dev) terminal:
 
 - **Fast start:** instead of booting Linux, the page restores a snapshot saved at the shell prompt (`state.bin.zst`, about 21 MiB), so it reaches a prompt in a few seconds. If the snapshot doesn't match the image (checked against `state.json`, see `src/state.ts`), or is missing or damaged, it cold boots instead.
 - **Lazy files:** the guest's root filesystem is served over virtio 9p. The page fetches a JSON index up front, and each file only when the guest reads it, so a Ruby is downloaded the first time it runs.
@@ -53,7 +53,7 @@ pnpm dev
 
 which runs `astro dev` on `http://localhost:4321/`: the pages, and the `/session` and `/proxy` endpoints in workerd with the bindings from `wrangler.jsonc` (networking is off until it has the secrets; see [Networking](docs/networking.md)).
 
-Open the printed URL and follow the link to `vm/`; the page restores the saved state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about half a minute). In the browser console, `strata.emulator` and `strata.term` are the v86 and ghostty-web instances, `strata.bootMode` is `"state"` or `"cold"`, `strata.disk` is the persistent disk (`GuestDisk` in `src/disk.ts`), and `strata.files` is the connection for file transfers (`FileChannel` in `src/files.ts`).
+Open the printed URL and follow the link to `vm/`; the page restores the saved state and shows a root shell within a few seconds (a cold boot, when there is no usable state, takes about half a minute). In the browser console, `strata.emulator` and `strata.term` are the v86 and wterm instances, `strata.bootMode` is `"state"` or `"cold"`, `strata.disk` is the persistent disk (`GuestDisk` in `src/disk.ts`), and `strata.files` is the connection for file transfers (`FileChannel` in `src/files.ts`).
 
 ## How it works
 
@@ -61,7 +61,7 @@ How the page and the guest work together is in [`docs/`](docs/):
 
 - [The control service](docs/control-service.md): how the page talks to the guest over its second serial port.
 - [The guest's clock](docs/clock.md): setting the guest's clock and time zone from the browser, after a restore and on a cold boot.
-- [The terminal](docs/terminal.md): passing the terminal's size to the serial console, typing straight after Enter, and the bar of keys the browser keeps.
+- [The terminal](docs/terminal.md): passing the terminal's size to the serial console, what the terminal is, typing straight after Enter, and the bar of keys the browser keeps.
 - [The persistent disk](docs/persistent-disk.md): `~/work`, kept in IndexedDB.
 - [File transfers](docs/files.md): uploads and downloads, over a virtio console.
 - [Networking](docs/networking.md): the guest's HTTP access through the Worker's proxy, its sessions and checks, and how to set it up.
@@ -223,7 +223,7 @@ tests/                     Unit, integration and e2e tests, and their shared fix
 Besides the lock file, a few things are pinned exactly:
 
 - **v86:** an exact version in `package.json`, because the saved state and `v86.lock.json` depend on it. The lock file pins the commit the npm package was built from and the checksums of the BIOS images and image tools fetched from it.
-- **`ghostty-web` and `@webtui/css`:** exact versions, since they're pre-1.0.
+- **`@wterm/*` and `@webtui/css`:** exact versions, since they're pre-1.0.
 - **Ruby tarballs:** by SHA-256 in `rubies/versions.toml`.
 - **Docker base images:** by digest, in `images/debian/Dockerfile` and `rubies/Dockerfile`, and the Python image for the v86 tools in `scripts/build-image.mjs`.
 
@@ -232,6 +232,8 @@ The guest kernel isn't pinned: it's whatever `linux-image-686` bookworm has at b
 To update v86, bump the npm version, set `commit` in `v86.lock.json` to the commit in the package's version string (`npm view v86 version`), and update the checksums.
 
 The guest image is adapted from v86's [`tools/docker/debian`](https://github.com/copy/v86/tree/9457e7a2f6890f3133bb6ac0f749e588f63c4c36/tools/docker/debian) example.
+
+The terminal is [wterm](https://github.com/vercel-labs/wterm) by Vercel (`@wterm/dom` and `@wterm/ghostty`), under the Apache License 2.0, with [Ghostty](https://github.com/ghostty-org/ghostty)'s terminal emulation (MIT).
 
 The icons in the VM page's top bar are from [Memory](https://github.com/Pictogrammers/Memory) by Pictogrammers (`@pictogrammers/memory-svg`), under the Apache License 2.0.
 

@@ -45,7 +45,7 @@ export default defineConfig({
     checkOrigin: false,
   },
   // Compressing drops the space between a line's last word and an inline tag
-  // that starts the next ("in a<a …>ghostty-web</a>").
+  // that starts the next ("in a<a …>wterm</a>").
   compressHTML: false,
   // It would take keyboard focus and clicks from the terminal and the e2e tests.
   devToolbar: { enabled: false },
@@ -53,8 +53,8 @@ export default defineConfig({
     plugins: [v86NodeBuiltins(), rubies()],
     build: {
       target: "es2022",
-      // v86 and ghostty-web (which inlines its wasm) are about 1 MB together.
-      chunkSizeWarningLimit: 1500,
+      // v86 and wterm are about 575 KB together.
+      chunkSizeWarningLimit: 700,
     },
   },
 });
