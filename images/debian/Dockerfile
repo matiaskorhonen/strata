@@ -6,8 +6,9 @@ FROM i386/debian:bookworm-slim@sha256:1f3abe640aabd37062ef40a5d5dc8cbd4680e9b489
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# curl, htop, less, procps (top, ps, free) and the editors are for people
-# poking around the guest; nothing in the image needs them. The editors:
+# libncurses6 and libreadline8 are for the historic Rubies' curses and readline
+# extensions. curl, htop, less, procps (top, ps, free) and the editors are for
+# people poking around the guest; nothing in the image needs them. The editors:
 # - vim, not vim-nox, which only adds Lua, Perl, Python 3, Ruby and Tcl
 #   scripting and pulls in libpython3 and Debian's own Ruby (confusing next
 #   to the historic ones). vim-runtime is most of the ~2,000 files they add
@@ -20,6 +21,8 @@ RUN apt-get update --error-on=any && \
         curl \
         htop \
         less \
+        libncurses6 \
+        libreadline8 \
         linux-image-686 \
         mg \
         nano \
@@ -117,10 +120,12 @@ RUN systemctl disable systemd-networkd.service systemd-networkd.socket 2>/dev/nu
     test "$(systemctl is-enabled systemd-networkd.service)" = disabled
 
 # Historic Rubies, staged from their build images (rubies/Dockerfile) by
-# scripts/build-image.mjs: /opt/ruby/<version>/ and /usr/local/bin/ruby-<version>.
+# scripts/build-image.mjs: /opt/ruby/<version>/ and, in /usr/local/bin,
+# ruby-<version> and the commands for the release's REPL (rubies/repl.sh).
 COPY --from=rubies . /
 
-# Each release's bundled example scripts, as shipped, at ~/samples/<version>/.
+# Each release's bundled example scripts, as shipped (plus curses/, its curses
+# extension's demos), at ~/samples/<version>/.
 # Symlinks, so the 9p store holds one copy of each. Read-only, so editing one
 # means copying it out first and the originals stay as released (root can
 # still override the modes, but editors and cp warn).

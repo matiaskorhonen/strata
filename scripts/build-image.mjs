@@ -61,9 +61,9 @@ function run(cmd, args, { allowFail = false } = {}) {
 await mkdir(work, { recursive: true });
 const exported = join(work, "export.tar");
 
-// Stage every historic Ruby's install directory and ruby-<version> symlink
-// from its build image, laid out as they should land in the guest, so the
-// guest's Dockerfile can COPY them without pulling in compilers.
+// Stage every historic Ruby's install directory and commands from its build
+// image, laid out as they should land in the guest, so the guest's Dockerfile
+// can COPY them without pulling in compilers.
 const rubies = join(root, "build", "rubies");
 await rm(rubies, { recursive: true, force: true });
 await mkdir(join(rubies, "opt", "ruby"), { recursive: true });
@@ -76,8 +76,9 @@ for (const entry of loadVersions()) {
   run("docker", ["create", "--platform", "linux/386", "--name", rubyContainer, rubyTag]);
   try {
     run("docker", ["cp", `${rubyContainer}:/opt/ruby/${version}`, join(rubies, "opt", "ruby", version)]);
-    // docker cp copies the symlink itself, not its target.
-    run("docker", ["cp", `${rubyContainer}:/usr/local/bin/${rubyCommand(version)}`, join(rubies, "usr", "local", "bin")]);
+    // ruby-<version> and the REPL's commands: the base image has nothing in
+    // here. docker cp copies the symlink itself, not its target.
+    run("docker", ["cp", `${rubyContainer}:/usr/local/bin/.`, join(rubies, "usr", "local", "bin")]);
   } finally {
     run("docker", ["rm", "--force", rubyContainer], { allowFail: true });
   }

@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Build a historic Ruby image (see build-ruby.mjs) and smoke test it in the
-// container: its one-liner, the bundled sample scripts listed under
-// checks.samples, and the bundled sample/test.rb suite, which may only fail
-// the cases listed under knownTestFailures (bugs in the release itself). All
-// of these come from rubies/versions.toml. The suite is skipped for a
-// version with testSuite: false.
+// container: its one-liner, its curses and readline extensions and its REPL
+// where it has them, the bundled sample scripts listed under checks.samples,
+// and the bundled sample/test.rb suite, which may only fail the cases listed
+// under knownTestFailures (bugs in the release itself). All of these come
+// from rubies/versions.toml. The suite is skipped for a version with
+// testSuite: false.
 //
 // With no argument, tests every version in rubies/versions.toml.
 import { spawnSync } from "node:child_process";
 import { buildRuby } from "./build-ruby.mjs";
-import { loadVersions, rubyCommand, selectVersions } from "./rubies.ts";
+import { irbNotice, loadVersions, rubyCommand, selectVersions, shellQuote } from "./rubies.ts";
 
 if (process.argv.length > 3) {
   console.error("usage: test-ruby.mjs [version]   (a version in rubies/versions.toml; default: all)");
@@ -21,7 +22,7 @@ const expect = (want) => (out) =>
 
 /** Runs every check for one version and returns how many failed. */
 function testRuby(entry) {
-  const { version, knownTestFailures, checks } = entry;
+  const { version, knownTestFailures, checks, repl } = entry;
   const tag = buildRuby(entry);
   const ruby = rubyCommand(version);
   const samples = `/opt/ruby/${version}/sample`;
@@ -61,6 +62,33 @@ function testRuby(entry) {
   );
   for (const { script, args = [], output } of checks.samples) {
     check(`sample/${script}`, [ruby, script, ...args], expect(output));
+  }
+  // Evaluating a local's value can move the array it's stored in, which 0.95
+  // and 1.0 need a patch to survive. In every version's dialect.
+  check(
+    "assigns to a local what adds locals",
+    [ruby, "-e", 'a = 0; b = 0; l = eval("q = 5; r = 6; s = 7; q + 1"); print(l, "\\n")'],
+    expect("6\n"),
+  );
+  if (checks.curses) {
+    check("sample/curses/", ["test", "-s", "curses/hello.rb"], expect(""));
+    check("curses", [ruby, "-e", 'require "curses"; print defined?(Curses.init_screen) ? "loaded\\n" : "missing\\n"'], expect("loaded\n"));
+  }
+  if (repl) {
+    // With an exit, as 1.4.6's readline spins at the end of a pipe (not of a terminal).
+    const input = shellQuote(["def sq(n)", "  n * n", "end", "sq(9)", "exit", ""].join("\n"));
+    const notice = irbNotice(version, repl);
+    // <command>-<version> is the REPL itself; irb-<version> says when it isn't irb.
+    const commands = new Map([[`irb-${version}`, notice], [`${repl.command}-${version}`, ""]]);
+    for (const [command, want] of commands) {
+      check(command, ["sh", "-c", `printf %s ${input} | timeout 120 ${command} 2>/tmp/err; status=$?; cat /tmp/err; exit $status`], (out) => {
+        if (!/\b81$/m.test(out)) return "expected sq(9) to be 81";
+        return out.includes("has no irb") === (want !== "") && out.includes(want) ? null : `expected the notice ${JSON.stringify(want)}`;
+      });
+    }
+    if (repl.readline) {
+      check("readline", [ruby, "-e", 'require "readline"; print defined?(Readline.readline) ? "loaded\\n" : "missing\\n"'], expect("loaded\n"));
+    }
   }
   // test.rb runs "./ruby" (or, from 1.2, "./miniruby") and writes scratch files
   // in the current directory, as it expects to be run from the source tree by

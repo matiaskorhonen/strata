@@ -1,6 +1,6 @@
 import { parse, TomlDate } from "smol-toml";
 import { describe, expect, it } from "vitest";
-import { loadVersions, parseVersions, patchFiles, selectVersions, shellQuote, versionsFile } from "../../scripts/rubies.ts";
+import { irbNotice, loadVersions, parseVersions, patchFiles, selectVersions, shellQuote, versionsFile } from "../../scripts/rubies.ts";
 
 const entry = {
   version: "9.9",
@@ -103,13 +103,25 @@ output = "6765\\n"
     ["checks.localOffset", undefined, '"9.9".checks.localOffset: expected a non-empty string'],
     ["checks.interruptStatus", "1", '"9.9".checks.interruptStatus: expected an exit status, 0 to 255'],
     ["checks.interruptStatus", 256, '"9.9".checks.interruptStatus: expected an exit status, 0 to 255'],
+    ["checks.curses", "yes", '"9.9".checks.curses: expected a boolean'],
     ["checks.samples", undefined, '"9.9".checks.samples: expected an array'],
     ["checks.samples", [{ script: "fib.rb", args: [30] }], '"9.9".checks.samples[0].args: expected an array of strings'],
+    ["repl", "irb", '"9.9".repl: expected an object'],
+    ["repl", { command: "irb-9.9", script: "bin/irb" }, '"9.9".repl.command: expected a command name in lowercase letters'],
+    ["repl", { command: "ruby", script: "bin/irb" }, '"9.9".repl.command: expected a command other than ruby'],
+    ["repl", { command: "irb", script: "/bin/irb" }, '"9.9".repl.script: expected a path in the install directory'],
+    ["repl", { command: "irb", script: "../bin/irb" }, '"9.9".repl.script: expected a path in the install directory'],
+    ["repl", { command: "irb", script: "bin/irb", readline: "yes" }, '"9.9".repl.readline: expected a boolean'],
     ["patches", [{ file: "fix.patch", why: "x" }], '"9.9".patches[0].file: expected a file name like 0001-name.patch'],
     ["patches", [{ file: "0001-a.patch", why: "" }], '"9.9".patches[0].why: expected a non-empty string'],
     ["patches", [{ file: "0001-a.patch", why: "x", upstream: [] }], '"9.9".patches[0].upstream: expected an all-ruby patch name'],
   ])("rejects a bad %s", (path, value, message) => {
     expect(() => parseOne(withField(path, value))).toThrow(message);
+  });
+
+  it("reads a REPL, without readline by default", () => {
+    const repl = { command: "rbc", script: "sample/rbc.rb" };
+    expect(parseOne({ ...entry, repl })[0].repl).toEqual({ ...repl, readline: false });
   });
 
   it("allows # in code blocks and ### subsections in notes", () => {
@@ -219,6 +231,15 @@ describe("rubies/versions.toml", () => {
       "0003-st-unsigned-numhash.patch",
     ]);
     expect(patchFiles("no-such-version")).toEqual([]);
+  });
+});
+
+describe("irbNotice", () => {
+  it("names what irb-<version> runs when it isn't irb", () => {
+    expect(irbNotice("1.2.6", { command: "rbc", script: "sample/rbc.rb", readline: false })).toBe(
+      "Ruby 1.2.6 has no irb: this is rbc-1.2.6, its sample/rbc.rb.\n",
+    );
+    expect(irbNotice("1.4.6", { command: "irb", script: "sample/irb.rb", readline: true })).toBe("");
   });
 });
 

@@ -1,0 +1,19 @@
+rb_eval() can reallocate the_scope->local_vars (the first gets adds $_, and
+an eval can add locals), so the pointer must be read after the call. C leaves
+the order open, and modern GCC reads it first, storing the value in the freed
+array. Evaluate first, as 1.2 does.
+
+diff --git a/eval.c b/eval.c
+--- a/eval.c
++++ b/eval.c
+@@ -1297,8 +1297,8 @@
+       case NODE_LASGN:
+ 	if (the_scope->local_vars == 0)
+ 	    Bug("unexpected local variable asignment");
+-	the_scope->local_vars[node->nd_cnt] = rb_eval(self, node->nd_value);
+-	result = the_scope->local_vars[node->nd_cnt];
++	result = rb_eval(self, node->nd_value);
++	the_scope->local_vars[node->nd_cnt] = result;
+ 	break;
+ 
+       case NODE_DASGN:
