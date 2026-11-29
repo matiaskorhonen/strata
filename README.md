@@ -214,12 +214,11 @@ astro.config.mjs           Astro config: the Cloudflare adapter, and the Vite se
 wrangler.jsonc             Cloudflare Workers config (vars, the rate limit; astro build generates the deployable one)
 public/_headers            Cache headers for Workers static assets
 public/                    Also the icons and web app manifest
-src/pages/                 The home page, vm/, the 404 page, and the /session and /proxy endpoints
+src/pages/                 The home page, vm/ (with its styles), the 404 page, and the /session and /proxy endpoints
 src/layouts/Base.astro     The <head> every page shares
-src/components/            Figlet art, the list of Rubies and the boot prompt on the home page
+src/components/            The home page's Figlet art, list of Rubies and boot prompt, and the VM page's top bar, disk status and keys bar
 src/styles/theme.css       WebTUI's colours and font, for every page
 src/styles/global.css      The home page's WebTUI layers and imports, and layout
-src/styles/vm.css          The VM page's styles
 src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.ts

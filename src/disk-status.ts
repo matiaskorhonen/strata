@@ -13,7 +13,7 @@ const PROBLEM_MS = 20_000;
 const HIGH = 0.8;
 const CRITICAL = 0.9;
 
-/** What the icons show: #disk's data-kind, which styles/vm.css goes by. */
+/** What the icons show: #disk's data-kind, which DiskStatus.astro's styles go by. */
 type Kind = "kept" | "busy" | "retrying" | "lost" | "failed";
 
 /** In MiB, without the unit. */
@@ -39,7 +39,7 @@ export interface DiskStatus {
 }
 
 export interface DiskElements {
-  /** #disk in src/pages/vm/index.astro, the popover's <details>. */
+  /** #disk in src/components/DiskStatus.astro, the popover's <details>. */
   root: HTMLDetailsElement;
   /** #disk-status, the note. */
   status: HTMLElement;

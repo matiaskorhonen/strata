@@ -95,7 +95,7 @@ const KEYS: Key[][] = [
 ];
 
 export interface KeysElements {
-  /** #keys, #keys-toggle and #keys-bar in src/pages/vm/index.astro. */
+  /** #keys, #keys-toggle and #keys-bar in src/components/KeysBar.astro. */
   root: HTMLElement;
   toggle: HTMLButtonElement;
   bar: HTMLElement;
