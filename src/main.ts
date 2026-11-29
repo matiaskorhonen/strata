@@ -10,6 +10,7 @@ import rubies from "virtual:strata/rubies";
 import { planBoot } from "./boot";
 import { attachDisk, DISK_MOUNT } from "./disk";
 import { showDisk } from "./disk-status";
+import { find } from "./elements";
 import { attachFileChannel, plainConsolePorts } from "./files";
 import { showFiles } from "./files-ui";
 import {
@@ -77,7 +78,7 @@ const term = new Terminal({
 });
 const fit = new FitAddon();
 term.loadAddon(fit);
-term.open(document.getElementById("terminal")!);
+term.open(find(document, "#terminal"));
 fit.fit();
 fit.observeResize();
 followKeyboard();
@@ -109,8 +110,8 @@ const disk = attached.disk;
 if (attached.reason) console.warn(`strata: ${DISK_MOUNT} won't be kept (${attached.reason})`);
 const diskStatus = showDisk(
   {
-    root: document.getElementById("disk") as HTMLDetailsElement,
-    status: document.getElementById("disk-status")!,
+    root: find<HTMLDetailsElement>(document, "#disk"),
+    status: find(document, "#disk-status"),
     focus: () => term.focus(),
   },
   attached,
@@ -124,7 +125,7 @@ addEventListener("pagehide", () => void disk.flush());
 
 // What the page knows about the guest's network.
 const network: { session?: SessionState; address?: string; failed?: boolean } = {};
-const networkStatus = showNetwork(document.getElementById("network")!);
+const networkStatus = showNetwork(find(document, "#network"));
 
 // Solve Turnstile before the guest needs the network. It's invisible unless
 // Turnstile wants a click, and doesn't hold up the boot.
@@ -174,9 +175,9 @@ if (session && adapter?.fetch) {
 // File transfers. A restored guest's service is waiting for a hello; on a cold
 // boot it announces itself when it starts.
 const fileUi = showFiles({
-  root: document.getElementById("files")!,
-  button: document.getElementById("upload") as HTMLButtonElement,
-  input: document.getElementById("upload-input") as HTMLInputElement,
+  root: find(document, "#files"),
+  button: find<HTMLButtonElement>(document, "#upload"),
+  input: find<HTMLInputElement>(document, "#upload-input"),
   focus: () => term.focus(),
 });
 const files = attachFileChannel(emulator, fileUi.downloads);
@@ -332,9 +333,7 @@ emulator.add_listener("serial0-output-byte", (byte) => {
 });
 
 const keys = showKeys({
-  root: document.getElementById("keys")!,
-  toggle: document.getElementById("keys-toggle") as HTMLButtonElement,
-  bar: document.getElementById("keys-bar")!,
+  root: find(document, "#keys"),
   terminal: term.element!,
   send: (data) => sendInput(utf8.encode(data)),
   applicationCursor: () => term.getMode(1),

@@ -2,6 +2,7 @@
 // and how much it holds. It opens a popover with the details, how to move files
 // in and out, and a button to wipe the disk. A problem also gets a note.
 import { type AttachedDisk, deleteDiskDatabase, type FlushResult } from "./disk";
+import { find } from "./elements";
 import { ext4Usage } from "./ext4";
 
 const MOUNT = "~/work";
@@ -41,7 +42,7 @@ export interface DiskStatus {
 export interface DiskElements {
   /** #disk in src/components/DiskStatus.astro, the popover's <details>. */
   root: HTMLDetailsElement;
-  /** #disk-status, the note. */
+  /** #disk-status, the note, in src/components/Notes.astro. */
   status: HTMLElement;
   /** Puts the focus back on the terminal. */
   focus(): void;
@@ -50,13 +51,13 @@ export interface DiskElements {
 /** Shows `attached`'s state and keeps it up to date as the disk flushes or loses its store. */
 export function showDisk({ root, status, focus }: DiskElements, attached: AttachedDisk): DiskStatus {
   const { disk } = attached;
-  const toggle = root.querySelector<HTMLElement>("#disk-toggle")!;
-  const size = root.querySelector<HTMLElement>("#disk-size")!;
-  const summary = root.querySelector<HTMLElement>("#disk-summary")!;
-  const usageBox = root.querySelector<HTMLElement>("#disk-usage")!;
-  const bar = root.querySelector<HTMLElement>("#disk-bar")!;
-  const numbers = root.querySelector<HTMLElement>("#disk-numbers")!;
-  const reset = root.querySelector<HTMLButtonElement>("#disk-reset")!;
+  const toggle = find(root, "#disk-toggle");
+  const size = find(root, "#disk-size");
+  const summary = find(root, "#disk-summary");
+  const usageBox = find(root, "#disk-usage");
+  const bar = find(root, "#disk-bar");
+  const numbers = find(root, "#disk-numbers");
+  const reset = find<HTMLButtonElement>(root, "#disk-reset");
   let state: DiskStatusState = "starting";
   let reason = attached.reason;
   let flushError: string | undefined;

@@ -29,6 +29,8 @@
 //   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //   SOFTWARE.
 
+import { find } from "./elements";
+
 export interface Modifiers {
   ctrl: boolean;
   alt: boolean;
@@ -98,10 +100,8 @@ export const KEYS: Key[][] = [
 ];
 
 export interface KeysElements {
-  /** #keys, #keys-toggle and #keys-bar in src/components/KeysBar.astro. */
+  /** #keys in src/components/KeysBar.astro. */
   root: HTMLElement;
-  toggle: HTMLButtonElement;
-  bar: HTMLElement;
   terminal: HTMLElement;
   /** Sends input to the guest. */
   send(data: string): void;
@@ -129,7 +129,9 @@ function startsOpen(): boolean {
   return matchMedia("(pointer: coarse)").matches;
 }
 
-export function showKeys({ root, toggle, bar, terminal, send, applicationCursor }: KeysElements): KeysBar {
+export function showKeys({ root, terminal, send, applicationCursor }: KeysElements): KeysBar {
+  const toggle = find<HTMLButtonElement>(root, "#keys-toggle");
+  const bar = find(root, "#keys-bar");
   // Not the Terminal's focus(), which does it again a moment later and can take
   // the focus back from the bar.
   const focus = () => terminal.focus();
