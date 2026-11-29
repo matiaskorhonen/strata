@@ -55,7 +55,9 @@ export function modifyKey(data: string, { ctrl, alt }: Modifiers): string | unde
   return alt ? `\x1b${key}` : key;
 }
 
-interface Key {
+export interface Key {
+  /** Its button's data-key. */
+  id: string;
   label: string;
   /** What it sends. */
   data?: string;
@@ -69,29 +71,30 @@ interface Key {
   touch?: boolean;
 }
 
-const KEYS: Key[][] = [
+/** The keys on the bar, in groups. KeysBar.astro renders them. */
+export const KEYS: Key[][] = [
   [
-    { label: "Esc", data: "\x1b", name: "Escape" },
-    { label: "Tab", data: "\t" },
-    { label: "Ctrl", modifier: "ctrl", name: "Ctrl, for the next key" },
-    { label: "Alt", modifier: "alt", name: "Alt (Meta), for the next key" },
+    { id: "esc", label: "Esc", data: "\x1b", name: "Escape" },
+    { id: "tab", label: "Tab", data: "\t" },
+    { id: "ctrl", label: "Ctrl", modifier: "ctrl", name: "Ctrl, for the next key" },
+    { id: "alt", label: "Alt", modifier: "alt", name: "Alt (Meta), for the next key" },
   ],
   [
     // Tab and window shortcuts the browser doesn't give up...
-    { label: "^W", data: "\x17", name: "Ctrl+W" },
-    { label: "^N", data: "\x0e", name: "Ctrl+N" },
-    { label: "^T", data: "\x14", name: "Ctrl+T" },
+    { id: "ctrl-w", label: "^W", data: "\x17", name: "Ctrl+W" },
+    { id: "ctrl-n", label: "^N", data: "\x0e", name: "Ctrl+N" },
+    { id: "ctrl-t", label: "^T", data: "\x14", name: "Ctrl+T" },
     // ... and ghostty-web leaves this one to paste.
-    { label: "^V", data: "\x16", name: "Ctrl+V" },
-    { label: "^C", data: "\x03", name: "Ctrl+C", touch: true },
+    { id: "ctrl-v", label: "^V", data: "\x16", name: "Ctrl+V" },
+    { id: "ctrl-c", label: "^C", data: "\x03", name: "Ctrl+C", touch: true },
   ],
   [
-    { label: "←", cursor: "D", name: "Left", touch: true },
-    { label: "↑", cursor: "A", name: "Up", touch: true },
-    { label: "↓", cursor: "B", name: "Down", touch: true },
-    { label: "→", cursor: "C", name: "Right", touch: true },
+    { id: "left", label: "←", cursor: "D", name: "Left", touch: true },
+    { id: "up", label: "↑", cursor: "A", name: "Up", touch: true },
+    { id: "down", label: "↓", cursor: "B", name: "Down", touch: true },
+    { id: "right", label: "→", cursor: "C", name: "Right", touch: true },
   ],
-  ["|", "/", "-", "~"].map((label) => ({ label, data: label, touch: true })),
+  ["|", "/", "-", "~"].map((label) => ({ id: label, label, data: label, touch: true })),
 ];
 
 export interface KeysElements {
@@ -133,27 +136,11 @@ export function showKeys({ root, toggle, bar, terminal, send, applicationCursor 
   const held: Modifiers = { ctrl: false, alt: false };
   const actions = new Map<HTMLButtonElement, Key>();
 
-  for (const [i, group] of KEYS.entries()) {
-    if (i > 0) {
-      const gap = document.createElement("span");
-      gap.className = group.every((key) => key.touch) ? "gap touch" : "gap";
-      bar.append(gap);
-    }
-    for (const key of group) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = key.label;
-      // One stop in the tab order; the arrow keys move along the bar.
-      button.tabIndex = actions.size === 0 ? 0 : -1;
-      if (key.touch) button.className = "touch";
-      if (key.name) {
-        button.setAttribute("aria-label", key.name);
-        button.title = key.name;
-      }
-      if (key.modifier) button.setAttribute("aria-pressed", "false");
-      actions.set(button, key);
-      bar.append(button);
-    }
+  const keys = new Map(KEYS.flat().map((key) => [key.id, key]));
+  for (const button of bar.querySelectorAll<HTMLButtonElement>("button")) {
+    const key = keys.get(button.dataset.key ?? "");
+    if (!key) throw new Error(`the keys bar has no key "${button.dataset.key}"`);
+    actions.set(button, key);
   }
   const buttons = [...actions.keys()];
 

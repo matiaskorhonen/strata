@@ -1,10 +1,33 @@
 ---
-// Keys the browser keeps for itself, or a touch keyboard doesn't have.
-// keys.ts adds them.
+// Keys the browser keeps for itself, or a touch keyboard doesn't have. keys.ts
+// has the keys, what they do, and the license of the bar they're ported from.
+import { KEYS } from "../keys";
+
+// One stop in the tab order; the arrow keys move along the bar.
+const first = KEYS[0][0];
 ---
 
 <div id="keys" hidden>
-  <div id="keys-bar" role="toolbar" aria-label="Terminal keys" aria-keyshortcuts="Shift+F6" hidden></div>
+  <div id="keys-bar" role="toolbar" aria-label="Terminal keys" aria-keyshortcuts="Shift+F6" hidden>
+    {
+      KEYS.map((group, i) => (
+        <>
+          {i > 0 && <span class:list={["gap", { touch: group.every((key) => key.touch) }]} />}
+          {group.map((key) => (
+            <button
+              type="button"
+              data-key={key.id}
+              tabindex={key === first ? 0 : -1}
+              class={key.touch ? "touch" : undefined}
+              aria-label={key.name}
+              title={key.name}
+              aria-pressed={key.modifier && "false"}
+            >{key.label}</button>
+          ))}
+        </>
+      ))
+    }
+  </div>
   <button id="keys-toggle" type="button" aria-label="Terminal keys" aria-controls="keys-bar" aria-expanded="false" title="Terminal keys (Shift+F6)">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <rect x="2" y="5.5" width="20" height="13" rx="2" />
@@ -13,10 +36,9 @@
   </button>
 </div>
 
-<style is:global>
-  /* Global, since keys.ts makes the keys. */
-  /* The keys bar (src/keys.ts). It floats at the bottom right, clear of the
-     terminal's last line, and above an on-screen keyboard. */
+<style>
+  /* At the bottom right, clear of the terminal's last line, and above an
+     on-screen keyboard. */
   #keys {
     position: fixed;
     right: 2ch;
