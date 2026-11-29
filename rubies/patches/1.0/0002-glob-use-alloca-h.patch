@@ -3,10 +3,9 @@ including <alloca.h>; glibc has no such function, so use the header.
 From all-ruby's glob-alloca.diff.
 
 diff --git a/glob.c b/glob.c
-index 7599c1c..fe9cf3d 100644
 --- a/glob.c
 +++ b/glob.c
-@@ -73,7 +73,7 @@
+@@ -79,7 +79,7 @@
  #ifdef _AIX
  #pragma alloca
  #else

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { resolveLinks } from "../../scripts/rubies-loader.ts";
 
-const link = (href: string) => resolveLinks(`<p>See <a href="${href}">this</a>.</p>`, ["0.49", "1.0-961225"]);
+const link = (href: string) => resolveLinks(`<p>See <a href="${href}">this</a>.</p>`, ["0.49", "1.0"]);
 
 describe("resolveLinks", () => {
   it.each([
-    ["#ruby-1.0-961225", "/rubies/1.0-961225/"],
+    ["#ruby-1.0", "/rubies/1.0/"],
     ["#ruby-9.9", "#ruby-9.9"],
     ["#elsewhere", "#elsewhere"],
     ["README.md#shared-build-settings", "https://github.com/matiaskorhonen/strata/blob/main/rubies/README.md#shared-build-settings"],

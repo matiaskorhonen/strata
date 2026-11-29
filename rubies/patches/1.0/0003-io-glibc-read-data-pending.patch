@@ -3,10 +3,9 @@ fell back to an undefined ReadDataPending(); detect glibc and use its
 _IO_read_ptr/_IO_read_end fields. Adapted from all-ruby's glibc-stdio.diff.
 
 diff --git a/io.c b/io.c
-index 7c0fbd8..c4a2d4a 100644
 --- a/io.c
 +++ b/io.c
-@@ -62,8 +62,8 @@ extern char *inplace;
+@@ -73,8 +73,8 @@ extern char *inplace;
  
  struct timeval time_timeval();
  
