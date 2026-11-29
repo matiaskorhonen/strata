@@ -1,3 +1,12 @@
+@layer base, utils, components;
+
+/* Not WebTUI's base.css: its resets would reach into the terminal. */
+@import "./styles/theme.css";
+@import "@webtui/css/utils/box.css";
+@import "@webtui/css/components/button.css";
+@import "@webtui/css/components/popover.css";
+@import "@webtui/css/components/progress.css";
+
 :root {
   color-scheme: dark;
   background: #101216;
@@ -41,6 +50,8 @@ nav {
   padding-inline: 2ch;
   display: flex;
   align-items: center;
+  /* So the popover is above the terminal and the notes. */
+  z-index: 2;
   font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 nav a {
@@ -53,61 +64,151 @@ nav a::before {
 }
 #disk {
   margin-left: auto;
-  padding-left: 2ch;
-  min-width: 0;
-  display: flex;
-  gap: 1ch;
-  align-items: center;
-  color: #8a93a3;
 }
 #disk[hidden] {
   display: none;
 }
-#disk-status {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+#disk-toggle {
+  --button-secondary: var(--foreground1);
+  gap: 1ch;
+  height: 28px;
+  padding: 0 1ch;
+  /* WebTUI's bold on focus would change its width. */
+  font-weight: normal;
+  /* All of it, not the middle line WebTUI fills. */
+  background: var(--mapped-primary);
+  cursor: pointer;
+  user-select: none;
 }
-/* On a phone the status doesn't fit on one line beside the link, and cutting
-   it off hides the part that matters (the size, or why it isn't kept). Let it
-   take two smaller lines instead; 2 × 12px × 1.3 still fits the 2lh strip. */
-@media (max-width: 40rem) {
-  #disk-status {
-    font-size: 12px;
-    white-space: normal;
-    text-align: right;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
+#disk-toggle:hover,
+#disk[open] #disk-toggle {
+  --button-primary: var(--background2);
 }
-#disk-reset,
+#disk[data-kind="retrying"] #disk-toggle,
+#disk[data-kind="lost"] #disk-toggle {
+  --button-secondary: var(--yellow);
+}
+#disk[data-kind="failed"] #disk-toggle {
+  --button-secondary: var(--red);
+}
+#disk-toggle [data-for] {
+  display: none;
+}
+#disk[data-kind="busy"] [data-for="busy"],
+#disk[data-kind="retrying"] [data-for="retrying"],
+#disk[data-kind="lost"] [data-for="lost"],
+#disk[data-kind="failed"] [data-for="failed"] {
+  display: block;
+}
+#disk-size:empty,
+#disk-usage[hidden] {
+  display: none;
+}
+nav :focus-visible {
+  outline: 2px solid var(--bright-blue);
+  outline-offset: 2px;
+}
+/* The icons are pixel art on a 22 × 22 grid (src/icons/memory). */
+nav svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  shape-rendering: crispEdges;
+}
+#disk-popover {
+  --popover-offset-y: 4px;
+  --box-border-color: var(--background3);
+  --box-border-width: 1px;
+  box-sizing: border-box;
+  width: min(44ch, 100vw - 9ch);
+  max-height: calc(100dvh - 3lh - var(--keyboard));
+  overflow-y: auto;
+  padding: 1lh 2ch;
+  background: var(--background1);
+  color: var(--foreground0);
+  overflow-wrap: anywhere;
+}
+#disk-popover :is(p, dl, dd) {
+  margin: 0;
+}
+#disk-popover :is(p, dd) {
+  margin-bottom: 0.5lh;
+}
+#disk-usage:not([hidden]) {
+  display: flex;
+  gap: 1ch;
+  margin-bottom: 0.5lh;
+}
+#disk-bar {
+  --progress-value-background: var(--blue);
+  --progress-empty-background: transparent;
+  flex: 1;
+  min-width: 0;
+  background: var(--background3);
+}
+#disk-bar[data-level="high"] {
+  --progress-value-background: var(--yellow);
+}
+#disk-bar[data-level="critical"] {
+  --progress-value-background: var(--red);
+}
+/* WebTUI rounds to whole characters, but the bar isn't a whole number of them
+   wide here, so the parts would stick out of it or leave a gap. */
+#disk-bar::before {
+  width: calc(var(--progress-value) / var(--progress-max) * 100%);
+}
+#disk-popover dt {
+  color: var(--foreground2);
+}
+#disk-popover code {
+  font: inherit;
+  color: var(--bright-blue);
+}
+#disk-popover dd svg {
+  vertical-align: -6px;
+  color: var(--bright-blue);
+}
+#disk-reset {
+  --button-primary: var(--red);
+  gap: 1ch;
+  width: 100%;
+  cursor: pointer;
+}
+#disk-reset[hidden] {
+  display: none;
+}
 #upload {
   flex: none;
-  font: inherit;
-  color: #7aa6da;
-  background: none;
-  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 2lh;
+  margin-left: 1ch;
   padding: 0;
+  border: 0;
+  background: none;
+  color: #7aa6da;
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+}
+#upload:hover {
+  color: #d8dee9;
+}
+#upload[hidden] {
+  display: none;
 }
 /* #disk's margin puts both at the right, or this one alone while it's hidden. */
 #disk[hidden] + #upload {
   margin-left: auto;
 }
-#upload {
-  margin-left: 2ch;
-}
-#upload[hidden],
-#disk-reset[hidden] {
-  display: none;
-}
-#disk-reset:disabled {
-  color: inherit;
-  cursor: default;
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* Files being dragged over the page. */
 body.dropping::after {
@@ -124,25 +225,39 @@ body.dropping::after {
   pointer-events: none;
   z-index: 2;
 }
-#files {
+#notes {
+  position: fixed;
+  /* The nav's, so 2lh is its height. */
+  font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   top: calc(2lh + 8px);
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 1;
+}
+#files,
+#disk-status {
   overflow-wrap: anywhere;
 }
 #network {
+  position: fixed;
   bottom: calc(var(--keyboard) + 56px);
+  right: 16px;
+  z-index: 1;
 }
 #files,
-#network {
-  position: fixed;
-  right: 16px;
+#network,
+#disk-status:not(.visually-hidden) {
   max-width: min(360px, calc(100vw - 32px));
+  box-sizing: border-box;
   padding: 12px;
   border: 1px solid #3b4252;
   border-radius: 6px;
   background: #1b1f26;
   color: #d8dee9;
   font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
-  z-index: 1;
 }
 #files[hidden],
 #network[hidden] {
@@ -193,6 +308,8 @@ body.dropping::after {
 }
 #keys button {
   flex: none;
+  /* Not WebTUI's underline on focus. */
+  text-decoration: none;
   box-sizing: border-box;
   min-width: 28px;
   height: 28px;

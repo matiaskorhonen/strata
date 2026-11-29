@@ -2,6 +2,13 @@
 // The VM's terminal. main.ts does the rest.
 import "@fontsource/monaspace-neon/400-italic.css";
 import "@fontsource/monaspace-neon/700-italic.css";
+import Alert from "../../icons/memory/alert.svg";
+import FloppyDisk from "../../icons/memory/floppy-disk.svg";
+import RemoveCircle from "../../icons/memory/remove-circle.svg";
+import RotateClockwise from "../../icons/memory/rotate-clockwise.svg";
+import TimeSand from "../../icons/memory/time-sand.svg";
+import Trash from "../../icons/memory/trash.svg";
+import Upload from "../../icons/memory/upload.svg";
 import Base from "../../layouts/Base.astro";
 import "../../style.css";
 ---
@@ -9,12 +16,46 @@ import "../../style.css";
 <Base title="Strata VM">
   <nav aria-label="Site">
     <a href="../">home</a>
-    <!-- The persistent disk (~/work): whether it's kept, and a way to wipe it. -->
-    <div id="disk" hidden aria-live="polite">
-      <span id="disk-status"></span>
-      <button id="disk-reset" type="button" hidden>reset</button>
-    </div>
-    <button id="upload" type="button" hidden title="Upload files to ~/work (or drop them on the page)">upload</button>
+    <!-- The persistent disk (~/work): whether it's kept and how much it holds,
+         opening a popover with the details and a way to wipe it. disk-status.ts
+         sets data-kind, which picks the second icon. -->
+    <details id="disk" is-="popover" hidden>
+      <summary id="disk-toggle" is-="button" variant-="background1">
+        <FloppyDisk aria-hidden="true" />
+        <TimeSand aria-hidden="true" data-for="busy" />
+        <RotateClockwise aria-hidden="true" data-for="retrying" />
+        <Alert aria-hidden="true" data-for="lost" />
+        <RemoveCircle aria-hidden="true" data-for="failed" />
+        <span class="visually-hidden">~/work status</span>
+        <span id="disk-size"></span>
+      </summary>
+      <div id="disk-popover" position-="bottom baseline-right" box-="round">
+        <p id="disk-summary"></p>
+        <div id="disk-usage" hidden>
+          <div id="disk-bar" is-="progress" role="meter" aria-label="Disk usage" aria-valuemin="0"></div>
+          <span id="disk-numbers" aria-hidden="true"></span>
+        </div>
+        <dl>
+          <dt>Upload</dt>
+          <dd>Drop files on the page, or use the <Upload role="img" aria-label="upload" /> button. They land in <code>~/work</code>.</dd>
+          <dt>Download</dt>
+          <dd>Run <code>download FILE</code> in the terminal.</dd>
+        </dl>
+        <button id="disk-reset" type="button" box-="round" hidden>
+          <Trash aria-hidden="true" />
+          Reset ~/work
+        </button>
+      </div>
+    </details>
+    <button
+      id="upload"
+      type="button"
+      hidden
+      aria-label="Upload files to ~/work"
+      title="Upload files to ~/work (or drop them on the page)"
+    >
+      <Upload aria-hidden="true" />
+    </button>
     <input id="upload-input" type="file" multiple hidden />
   </nav>
   <div id="terminal"></div>
@@ -28,8 +69,13 @@ import "../../style.css";
       </svg>
     </button>
   </div>
-  <!-- How file transfers are going. -->
-  <aside id="files" hidden aria-live="polite"></aside>
+  <div id="notes">
+    <!-- The disk's status in words, shown for a while when there's a problem.
+         The rest of the time, only screen readers get it. -->
+    <aside id="disk-status" class="visually-hidden" aria-live="polite"></aside>
+    <!-- How file transfers are going. -->
+    <aside id="files" hidden aria-live="polite"></aside>
+  </div>
   <!-- Turnstile's widget, if it needs a click, and network notices. -->
   <aside id="network" hidden aria-live="polite">
     <div id="turnstile-widget"></div>

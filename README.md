@@ -217,14 +217,16 @@ public/                    Also the icons and web app manifest
 src/pages/                 The home page, vm/, the 404 page, and the /session and /proxy endpoints
 src/layouts/Base.astro     The <head> every page shares
 src/components/            Figlet art, the list of Rubies and the boot prompt on the home page
-src/styles/global.css      The home page's WebTUI layers and imports, colours and layout
+src/styles/theme.css       WebTUI's colours and font, for every page
+src/styles/global.css      The home page's WebTUI layers and imports, and layout
 src/style.css              The VM page's styles
 src/server/                What /session (Turnstile) and /proxy (the guest's HTTP proxy) do, as plain (Request, Env) functions
 src/guest.ts               Guest definitions, v86 options and clock/prompt helpers shared with the state build
 src/rubies.ts              Ruby command names, shell quoting and the welcome text, shared with scripts/rubies.ts
 src/state.ts               Saved-state manifest check
 src/disk.ts                The persistent disk: v86 buffer, IndexedDB store, the one-tab lock (shared with the state build)
-src/disk-status.ts         The disk's line and reset link at the top of the VM page
+src/disk-status.ts         The disk's button and popover at the top of the VM page
+src/ext4.ts                How full the disk is, from its filesystem's metadata
 src/files.ts               File transfers with the guest over a virtio console port (shared with the state build)
 src/files-ui.ts            The upload button, dropping files, saving downloads, and the note on how they're going
 src/keys.ts                The bar of keys over the terminal, for ones the browser keeps or a touch keyboard lacks

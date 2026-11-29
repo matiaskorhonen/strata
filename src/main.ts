@@ -102,7 +102,14 @@ const siteKey = await siteKeyRequest;
 const attached = await diskRequest;
 const disk = attached.disk;
 if (attached.reason) console.warn(`strata: ${DISK_MOUNT} won't be kept (${attached.reason})`);
-const diskStatus = showDisk(document.getElementById("disk")!, attached);
+const diskStatus = showDisk(
+  {
+    root: document.getElementById("disk") as HTMLDetailsElement,
+    status: document.getElementById("disk-status")!,
+    focus: () => term.focus(),
+  },
+  attached,
+);
 // The guest's flushes never reach the disk, so write what's changed when the
 // page is hidden or closed too, not only on the disk's own timer.
 document.addEventListener("visibilitychange", () => {
