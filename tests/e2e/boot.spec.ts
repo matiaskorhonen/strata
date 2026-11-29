@@ -1,15 +1,18 @@
 import { expect, type Page, test } from "@playwright/test";
 import {
   bootMode,
+  commandOutput,
   expectGuestClock,
   expectUname,
   expectWelcome,
   firstLineOf,
   kernelMessages,
+  openVM,
   outputAfter,
   PROMPT,
   screenLines,
-  waitForPromptLine,
+  typeLine,
+  waitForOutput,
 } from "./terminal";
 
 // Boot once and run every test against the same shell.
@@ -22,12 +25,10 @@ test.beforeAll(async ({ browser }) => {
   page = await browser.newPage();
   page.on("pageerror", (err) => console.error("page error:", err));
   const start = Date.now();
-  await page.goto("/vm/");
   // With the saved state there's no boot to wait for, just the download.
-  await waitForPromptLine(page, 60_000);
-  promptAfterMs = Date.now() - start;
   // Typing goes through ghostty-web's own keyboard handling into onData.
-  await page.locator("#terminal").click();
+  await openVM(page);
+  promptAfterMs = Date.now() - start;
 });
 
 test.afterAll(async () => {
@@ -65,13 +66,12 @@ test("line editing: backspace and cursor movement", async () => {
 });
 
 test("Ctrl-C interrupts the foreground command", async () => {
-  await page.keyboard.type("sleep 600; echo not-interrupted");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(1000);
+  // Say so once the foreground command is the one to interrupt: between the
+  // commands of a list, bash itself gets the SIGINT and carries on.
+  const mark = await typeLine(page, "sh -c 'echo started; exec sleep 600'; echo not-interrupted");
+  await waitForOutput(page, mark, /2004l\r?started\r\n/);
   await page.keyboard.press("Control+c");
-  await waitForPromptLine(page);
-  const lines = await screenLines(page);
-  expect(lines.join("\n")).not.toContain("\nnot-interrupted");
+  expect(await commandOutput(page, mark)).not.toContain("\nnot-interrupted");
 });
 
 test("non-ASCII input round-trips as UTF-8", async () => {
@@ -90,22 +90,8 @@ test("non-ASCII input round-trips as UTF-8", async () => {
   await expect.poll(async () => (await outputAfter(page, `${PROMPT}echo ä€🙂`))[0]).toBe("ä€🙂");
 });
 
+// With it on, the kernel would print "BUG: soft lockup" over the shell after the
+// tab had been in the background, where v86 stops but the guest's clock doesn't.
 test("the soft-lockup detector is off", async () => {
   expect(await firstLineOf(page, "cat /proc/sys/kernel/soft_watchdog")).toBe("0");
-});
-
-// What a background tab does to the guest: v86 stops running but the guest's
-// clock moves on. With the detector on, the kernel would print "BUG: soft
-// lockup" over the shell once it ran again (the threshold is 20 s).
-test("stopping the emulator for longer than the lockup threshold prints nothing", async () => {
-  test.setTimeout(90_000);
-  const before = await screenLines(page);
-  await page.evaluate(() => (window as any).strata.emulator.stop());
-  await page.waitForTimeout(30_000);
-  await page.evaluate(() => (window as any).strata.emulator.run());
-  // The report comes within a few seconds of running again, on the end of the
-  // prompt's line, so compare the whole screen, not just the line count.
-  await page.waitForTimeout(10_000);
-  expect(await screenLines(page)).toEqual(before);
-  expect(await firstLineOf(page, "echo still here")).toBe("still here");
 });

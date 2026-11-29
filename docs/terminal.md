@@ -8,7 +8,7 @@ The page sends it once the clock is set (so the service is known to be listening
 
 ## Typing straight after Enter
 
-Readline turns off the tty's echo while it edits a line, so keystrokes that arrive before the line is accepted reach the next program unseen, and a Ctrl-D among them is passed through as a byte instead of ending input. Echo is back within a few milliseconds of Enter, far quicker than anyone types, so the page doesn't work around it. Playwright is quicker, so the e2e tests wait for readline to accept each line before typing more (`countAcceptedLines` in `tests/e2e/terminal.ts`, which has the measurements).
+Readline turns off the tty's echo while it edits a line, so keystrokes that arrive before the line is accepted reach the next program unseen, and a Ctrl-D among them is passed through as a byte instead of ending input. Echo is back within a few milliseconds of Enter, far quicker than anyone types, so the page doesn't work around it. Playwright is quicker, so the e2e tests wait for readline to accept each line before typing more (`typeLine` in `tests/e2e/terminal.ts`). Measured in Chromium on an Apple Silicon Mac, from the saved state, echo is back 2.5 to 4 ms after Enter, so only a keystroke sent in the same task as the Enter is lost.
 
 ## The welcome
 

@@ -48,7 +48,7 @@ const cases: Case[] = [
 // Only the decision is checked here: the page logs why it won't use the state
 // and sets bootMode before the emulator starts, and every cold boot goes the
 // same way from then on. Booting all the way to a prompt takes minutes on CI,
-// so one cold boot, "after a cold boot" in network.spec.ts, does that for all
+// so one cold boot, in cold-boot.spec.ts, does that for all
 // of them, with the first case's setup.
 for (const c of cases) {
   test(`${c.name} falls back to a cold boot`, async ({ page }) => {

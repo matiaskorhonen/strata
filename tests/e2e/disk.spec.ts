@@ -1,69 +1,25 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bootMode, firstLineOf, screenLines, waitForPromptLine } from "./terminal";
+import { diskSettled, firstLineOf, openVM, screenLines, writeFile } from "./terminal";
 
 // The persistent disk (~/work): kept in IndexedDB across reloads, one tab at a
-// time, and wiped by the reset button. Each test gets a new browser context,
+// time, and wiped by the reset button. cold-boot.spec.ts checks it survives a
+// cold boot. Each test gets a new browser context,
 // so a new, empty IndexedDB.
 
-/** Waits for the prompt and for `disk up` to be answered, then focuses the terminal. */
-async function ready(page: Page, timeout = 60_000) {
-  await waitForPromptLine(page, timeout);
-  await expect
-    .poll(() => page.evaluate(() => (window as any).strata.diskStatus.state), { timeout: 60_000 })
-    .toMatch(/^(ok|failed)$/);
-  await page.locator("#terminal").click();
-}
-
-/** Opens the VM, or reloads it, and waits until it's ready. */
-async function open(page: Page, { reload = false, timeout = 60_000 } = {}) {
-  if (reload) await page.reload();
-  else await page.goto("/vm/");
-  await ready(page, timeout);
-}
-
-/** Waits until every block the guest has written is committed to IndexedDB. */
-async function flushed(page: Page) {
-  await expect
-    .poll(() => page.evaluate(() => (window as any).strata.disk.pendingBlocks), { timeout: 10_000 })
-    .toBe(0);
-}
-
-/** Writes `text` to ~/work/`name` and waits until it's stored. */
-async function writeFile(page: Page, name: string, text: string) {
-  expect(await firstLineOf(page, `echo ${text} >~/work/${name}; sync; cat ~/work/${name}`)).toBe(text);
-  await flushed(page);
+/** Opens the VM and waits until it's ready. */
+async function open(page: Page) {
+  await openVM(page);
+  await diskSettled(page);
 }
 
 const status = (page: Page) => page.locator("#disk-status");
 
-test("files in ~/work survive a reload, after a restore and after a cold boot", async ({ page }) => {
-  test.setTimeout(10 * 60_000);
-  await open(page);
-  expect(await bootMode(page)).toBe("state");
-  await expect(status(page)).toHaveText(/^~\/work is kept in this browser · \d/);
-  expect((await screenLines(page)).join("\n")).toContain("Files in ~/work/ are kept in this browser");
-  expect(await firstLineOf(page, "findmnt -no SOURCE,FSTYPE /root/work")).toBe("/dev/sda ext4");
-  await writeFile(page, "restored.txt", "from-a-restore");
-
-  // A state that doesn't match the image, so the page cold boots.
-  await page.route("**/images/debian/state.json", async (route) => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, json: { ...(await res.json()), fsJsonSha256: "0".repeat(64) } });
-  });
-  await open(page, { reload: true, timeout: 8 * 60_000 });
-  expect(await bootMode(page)).toBe("cold");
-  expect(await firstLineOf(page, "cat ~/work/restored.txt")).toBe("from-a-restore");
-  await writeFile(page, "cold.txt", "from-a-cold-boot");
-
-  await page.unroute("**/images/debian/state.json");
-  await open(page, { reload: true });
-  expect(await bootMode(page)).toBe("state");
-  expect(await firstLineOf(page, "cat ~/work/cold.txt")).toBe("from-a-cold-boot");
-});
-
-test("a second tab gets no disk and says why", async ({ context }) => {
+test("files in ~/work outlive the tab, and a second tab gets no disk and says why", async ({ context }) => {
   const first = await context.newPage();
   await open(first);
+  await expect(status(first)).toHaveText(/^~\/work is kept in this browser · \d/);
+  expect((await screenLines(first)).join("\n")).toContain("Files in ~/work/ are kept in this browser");
+  expect(await firstLineOf(first, "findmnt -no SOURCE,FSTYPE /root/work")).toBe("/dev/sda ext4");
   await writeFile(first, "first.txt", "first-tab");
 
   const second = await context.newPage();
@@ -89,7 +45,8 @@ test("reset empties the disk", async ({ page }) => {
   page.once("dialog", (dialog) => dialog.accept());
   // Erases the database and reloads the page.
   await Promise.all([page.waitForEvent("load"), page.locator("#disk-reset").click()]);
-  await ready(page);
+  await openVM(page, { navigate: false });
+  await diskSettled(page);
   await expect(status(page)).toHaveText(/^~\/work is kept in this browser/);
   expect(await firstLineOf(page, "test -e ~/work/doomed.txt && echo there || echo gone")).toBe("gone");
 });

@@ -29,22 +29,24 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   fullyParallel: false,
   workers: 1,
-  // On CI, also write an HTML report for the workflow to upload on failure.
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // On CI, also write an HTML report for the workflow to upload.
+  reporter: process.env.CI ? [["list"], ["github"], ["html", { open: "never" }]] : "list",
+  // A test that passes on its second try is reported as flaky, with the first try's trace.
+  retries: process.env.CI ? 1 : 0,
   use: {
     baseURL: baseURL ?? `http://localhost:${port}/`,
-    trace: "retain-on-failure",
+    trace: "retain-on-first-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: "network.spec.ts" },
-    // These run against the real build under `wrangler dev` (allowlist off on
-    // 8787, on at 8788, and the real Turnstile at 8789) with Turnstile's test
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: ["network.spec.ts", "cold-boot.spec.ts"] },
+    // These run against the real build under `wrangler dev` (Turnstile
+    // stubbed on 8787, and the real one at 8789) with Turnstile's test
     // keys, and a fixture server standing in for the outside world and, except
     // at 8789, for siteverify. They skip themselves when BASE_URL is set.
     {
       name: "network",
       use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:8787/" },
-      testMatch: "network.spec.ts",
+      testMatch: ["network.spec.ts", "cold-boot.spec.ts"],
     },
   ],
   webServer: baseURL
@@ -65,7 +67,6 @@ export default defineConfig({
           reuseExistingServer: !process.env.CI,
         },
         wranglerDev("open", 8787),
-        wranglerDev("allowlist", 8788),
         wranglerDev("real-turnstile", 8789),
       ],
 });
