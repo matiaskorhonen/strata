@@ -1,7 +1,7 @@
 {
   "name": "Strata",
   "short_name": "Strata",
-  "description": "Historic Rubies on a 32-bit x86 Debian guest, running in your browser.",
+  "description": "Run Ruby's earliest releases in your browser, with nothing to install.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#101216",
