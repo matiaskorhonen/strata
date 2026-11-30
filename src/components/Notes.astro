@@ -18,7 +18,7 @@ type Props = Record<string, never>;
     /* The nav's, so 2lh is its height. */
     font: 14px/1.3 "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     top: calc(2lh + 8px);
-    right: 16px;
+    right: calc(var(--sidebar) + 16px);
     display: flex;
     flex-direction: column;
     align-items: flex-end;

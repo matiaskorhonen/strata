@@ -45,9 +45,6 @@ type Props = Record<string, never>;
 <style>
   /* The icons are components of their own, so it takes :global() to style
      them. Their size and colour are TopNav.astro's. */
-  #disk {
-    margin-left: auto;
-  }
   #disk[hidden] {
     display: none;
   }
@@ -92,7 +89,7 @@ type Props = Record<string, never>;
     --box-border-color: var(--background3);
     --box-border-width: 1px;
     box-sizing: border-box;
-    width: min(44ch, 100vw - 9ch);
+    width: min(44ch, 100vw - 10ch - 28px);
     max-height: calc(100dvh - 3lh - var(--keyboard));
     overflow-y: auto;
     padding: 1lh 2ch;

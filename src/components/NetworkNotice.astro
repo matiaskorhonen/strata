@@ -15,7 +15,7 @@ type Props = Record<string, never>;
   #network {
     position: fixed;
     bottom: calc(var(--keyboard) + 56px);
-    right: 16px;
+    right: calc(var(--sidebar) + 16px);
     z-index: 1;
   }
   #network-status:empty {

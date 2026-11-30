@@ -8,6 +8,8 @@ import DropOverlay from "../../components/DropOverlay.astro";
 import KeysBar from "../../components/KeysBar.astro";
 import NetworkNotice from "../../components/NetworkNotice.astro";
 import Notes from "../../components/Notes.astro";
+import RubiesButton from "../../components/RubiesButton.astro";
+import RubySidebar from "../../components/RubySidebar.astro";
 import TopNav from "../../components/TopNav.astro";
 import UploadButton from "../../components/UploadButton.astro";
 import Base from "../../layouts/Base.astro";
@@ -21,9 +23,11 @@ import Base from "../../layouts/Base.astro";
   <TopNav>
     <DiskStatus />
     <UploadButton />
+    <RubiesButton />
   </TopNav>
   <div id="terminal"></div>
   <KeysBar />
+  <RubySidebar />
   <Notes />
   <NetworkNotice />
   <DropOverlay />
@@ -39,6 +43,8 @@ import Base from "../../layouts/Base.astro";
   :root {
     /* How much of the page's bottom an on-screen keyboard covers (src/keys.ts). */
     --keyboard: 0px;
+    /* How much of the page's right the sidebar takes (RubySidebar.astro). */
+    --sidebar: 0px;
     /* The strip below the terminal, which the keys bar floats in: its 28px
        keys, 2ch from the bottom as from the right, and a gap above them. */
     --bottom-strip: calc(2ch + 28px + 4px);
@@ -61,7 +67,7 @@ import Base from "../../layouts/Base.astro";
        sides are padding so that the scrollbar is at the window's edge. The
        top is in whole pixels, or Firefox jitters the text as it scrolls
        (https://github.com/vercel-labs/wterm/issues/293). */
-    inset: round(2lh, 1px) 0 calc(var(--keyboard) + round(var(--bottom-strip), 1px));
+    inset: round(2lh, 1px) var(--sidebar) calc(var(--keyboard) + round(var(--bottom-strip), 1px)) 0;
     padding: 0 2ch;
     /* Where scrollbars take up space, keep it free from the start, so the grid
        doesn't narrow once there's something to scroll to. */

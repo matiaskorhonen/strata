@@ -1,6 +1,7 @@
 // The content loader for the `rubies` collection (src/content.config.ts): the
 // Rubies in rubies/versions.toml, validated by scripts/rubies.ts, with their
-// Markdown rendered, for the version pages (src/pages/rubies/[version].astro).
+// Markdown rendered, for the version pages (src/pages/rubies/[version].astro)
+// and the VM page's sidebar (src/components/RubySidebar.astro).
 // The collection is only read while prerendering, so none of it is in the
 // client bundle.
 import { sep } from "node:path";

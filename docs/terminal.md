@@ -14,6 +14,8 @@ The terminal fills the window, less the home page's margins, and wterm refits it
 
 The page sends it once the clock is set (so the service is known to be listening, and before `net up`, which can hold the port for up to 30 s), then 100 ms after each refit, skipping a size it has already sent. Lines already on the screen aren't rewrapped when the window narrows.
 
+The sidebar with the Rubies (the gem in the top bar; `src/components/RubySidebar.astro` and `src/ruby-sidebar.ts`) narrows the terminal where there's room for both, which refits it the same way, and covers part of it on smaller screens. Every version's details are in the page from the start, so looking at one doesn't leave the VM; links to anything else open in a new tab.
+
 ## Typing straight after Enter
 
 Readline turns off the tty's echo while it edits a line, so keystrokes that arrive before the line is accepted reach the next program unseen, and a Ctrl-D among them is passed through as a byte instead of ending input. Echo is back within a few milliseconds of Enter, far quicker than anyone types, so the page doesn't work around it. Playwright is quicker, so the e2e tests wait for readline to accept each line before typing more (`typeLine` in `tests/e2e/terminal.ts`). Measured in Chromium on an Apple Silicon Mac, from the saved state, echo is back 2.5 to 4 ms after Enter, so only a keystroke sent in the same task as the Enter is lost.

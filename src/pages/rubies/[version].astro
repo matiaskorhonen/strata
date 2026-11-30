@@ -2,10 +2,9 @@
 // A version's page: what rubies/versions.toml says about it.
 import { getCollection } from "astro:content";
 import Figlet from "../../components/Figlet.astro";
-import Pane from "../../components/Pane.astro";
+import RubyDetails from "../../components/RubyDetails.astro";
 import TopNav from "../../components/TopNav.astro";
 import Base from "../../layouts/Base.astro";
-import { patchName, rubyCommand, rubyPath, shellQuote } from "../../rubies";
 
 export async function getStaticPaths() {
   const rubies = await getCollection("rubies");
@@ -13,8 +12,7 @@ export async function getStaticPaths() {
 }
 
 const { ruby } = Astro.props;
-const { version, released, url, sha256, knownTestFailures, oneLiner, notesHtml, patches } = ruby;
-const command = rubyCommand(version);
+const { version, released } = ruby;
 ---
 
 <Base title={`Ruby ${version} · Strata`} description={`Ruby ${version}, released ${released}, running in your browser.`}>
@@ -25,68 +23,7 @@ const command = rubyCommand(version);
       <h1>Ruby {version}</h1>
     </header>
 
-    <Pane id="details" title="Details">
-      <dl>
-        <dt>Version</dt>
-        <dd>{version}</dd>
-        <dt>Released</dt>
-        <dd><time datetime={released}>{released}</time></dd>
-        <dt>Command</dt>
-        <dd><code>{command}</code></dd>
-        <dt>Try</dt>
-        <dd><code>{`${command} -e ${shellQuote(oneLiner)}`}</code></dd>
-        <dt>Samples</dt>
-        <dd><code>{`~/samples/${version}/`}</code></dd>
-        <dt>Source</dt>
-        <dd><a href={url}>{url.split("/").at(-1)}</a></dd>
-        <dt>SHA-256</dt>
-        <dd class="sha256">{sha256}</dd>
-        {
-          knownTestFailures.length > 0 && (
-            <>
-              <dt>Known test failures</dt>
-              <dd>{knownTestFailures.join(", ")}</dd>
-            </>
-          )
-        }
-      </dl>
-    </Pane>
-
-    <Pane id="notes" title="Notes">
-      <Fragment set:html={notesHtml} />
-    </Pane>
-
-    <Pane id="patches" title="Patches">
-      {
-        patches.length === 0 ? (
-          <p>None: it builds as released.</p>
-        ) : (
-          patches.map(({ file, url, whyHtml, sameAs, upstream, upstreamNoteHtml }) => (
-            <article id={`patch-${patchName(file)}`}>
-              <h3>
-                <a href={url}>{file}</a>
-              </h3>
-              {sameAs && (
-                <p>
-                  The same as <a href={`${rubyPath(sameAs)}#patch-${patchName(file)}`}>{sameAs}'s</a>.
-                </p>
-              )}
-              {whyHtml && <Fragment set:html={whyHtml} />}
-              {(upstream.length > 0 || upstreamNoteHtml) && (
-                <div class="upstream">
-                  {upstream.length > 0 && (
-                    <p>
-                      In <a href="https://github.com/ruby/all-ruby">all-ruby</a>: {upstream.map((name, i) => <Fragment>{i > 0 && ", "}<code>{name}</code></Fragment>)}.
-                    </p>
-                  )}
-                  {upstreamNoteHtml && <Fragment set:html={upstreamNoteHtml} />}
-                </div>
-              )}
-            </article>
-          ))
-        )
-      }
-    </Pane>
+    <RubyDetails ruby={ruby} />
   </main>
 </Base>
 
@@ -100,56 +37,5 @@ const command = rubyCommand(version);
     margin-top: 1lh;
     color: var(--foreground0);
     font-weight: normal;
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 2ch;
-  }
-  dt {
-    color: var(--foreground2);
-  }
-  dd {
-    margin: 0;
-    color: var(--foreground1);
-  }
-  dd code {
-    display: inline;
-    padding: 0;
-    background: none;
-    color: var(--foreground0);
-  }
-  /* Cut short where it doesn't fit; selecting it still copies all of it. */
-  .sha256 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* Too narrow for two columns. */
-  @media (max-width: 60ch) {
-    dl {
-      display: block;
-    }
-    dd + dt {
-      margin-top: 0.5lh;
-    }
-  }
-
-  /* Code stands out in the notes' prose, over the pane's colour for it. */
-  main :global(section p code) {
-    color: var(--yellow);
-  }
-
-  /* The all-ruby patches and the note on them run on as one paragraph. */
-  article > :global(p) + .upstream {
-    margin-top: 1lh;
-  }
-  .upstream :global(p) {
-    display: inline;
-  }
-
-  article + article {
-    margin-top: 2lh;
   }
 </style>

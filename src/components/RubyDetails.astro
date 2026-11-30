@@ -1,0 +1,142 @@
+---
+// What rubies/versions.toml says about a version: on its page, and in the VM's
+// sidebar.
+import type { RubyPage } from "../../scripts/rubies-loader.ts";
+import { patchName, rubyCommand, rubyPath, shellQuote } from "../rubies";
+import Pane from "./Pane.astro";
+
+interface Props {
+  ruby: RubyPage;
+  /** Goes before the anchors, where several versions are on one page. */
+  idPrefix?: string;
+}
+
+const { ruby, idPrefix = "" } = Astro.props;
+const { version, released, url, sha256, knownTestFailures, oneLiner, notesHtml, patches } = ruby;
+const command = rubyCommand(version);
+---
+
+<div class="ruby-details">
+  <Pane id={`${idPrefix}details`} title="Details">
+    <dl>
+      <dt>Version</dt>
+      <dd>{version}</dd>
+      <dt>Released</dt>
+      <dd><time datetime={released}>{released}</time></dd>
+      <dt>Command</dt>
+      <dd><code>{command}</code></dd>
+      <dt>Try</dt>
+      <dd><code>{`${command} -e ${shellQuote(oneLiner)}`}</code></dd>
+      <dt>Samples</dt>
+      <dd><code>{`~/samples/${version}/`}</code></dd>
+      <dt>Source</dt>
+      <dd><a href={url}>{url.split("/").at(-1)}</a></dd>
+      <dt>SHA-256</dt>
+      <dd class="sha256">{sha256}</dd>
+      {
+        knownTestFailures.length > 0 && (
+          <>
+            <dt>Known test failures</dt>
+            <dd>{knownTestFailures.join(", ")}</dd>
+          </>
+        )
+      }
+    </dl>
+  </Pane>
+
+  <Pane id={`${idPrefix}notes`} title="Notes">
+    <Fragment set:html={notesHtml} />
+  </Pane>
+
+  <Pane id={`${idPrefix}patches`} title="Patches">
+    {
+      patches.length === 0 ? (
+        <p>None: it builds as released.</p>
+      ) : (
+        patches.map(({ file, url, whyHtml, sameAs, upstream, upstreamNoteHtml }) => (
+          <article id={`${idPrefix}patch-${patchName(file)}`}>
+            <h3>
+              <a href={url}>{file}</a>
+            </h3>
+            {sameAs && (
+              <p>
+                The same as <a href={`${rubyPath(sameAs)}#patch-${patchName(file)}`}>{sameAs}'s</a>.
+              </p>
+            )}
+            {whyHtml && <Fragment set:html={whyHtml} />}
+            {(upstream.length > 0 || upstreamNoteHtml) && (
+              <div class="upstream">
+                {upstream.length > 0 && (
+                  <p>
+                    In <a href="https://github.com/ruby/all-ruby">all-ruby</a>: {upstream.map((name, i) => <Fragment>{i > 0 && ", "}<code>{name}</code></Fragment>)}.
+                  </p>
+                )}
+                {upstreamNoteHtml && <Fragment set:html={upstreamNoteHtml} />}
+              </div>
+            )}
+          </article>
+        ))
+      )
+    }
+  </Pane>
+</div>
+
+<style>
+  .ruby-details {
+    display: flex;
+    flex-direction: column;
+    gap: 1lh;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 2ch;
+  }
+  dt {
+    color: var(--foreground2);
+  }
+  dd {
+    margin: 0;
+    color: var(--foreground1);
+  }
+  dd code {
+    display: inline;
+    padding: 0;
+    background: none;
+    color: var(--foreground0);
+  }
+  /* Cut short where it doesn't fit; selecting it still copies all of it. */
+  .sha256 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Too narrow for two columns. The container is the page's main, or the VM's
+     sidebar. */
+  @container (width < 44ch) {
+    dl {
+      display: block;
+    }
+    dd + dt {
+      margin-top: 0.5lh;
+    }
+  }
+
+  /* Code stands out in the notes' prose, over the pane's colour for it. */
+  .ruby-details :global(section p code) {
+    color: var(--yellow);
+  }
+
+  /* The all-ruby patches and the note on them run on as one paragraph. */
+  article > :global(p) + .upstream {
+    margin-top: 1lh;
+  }
+  .upstream :global(p) {
+    display: inline;
+  }
+
+  article + article {
+    margin-top: 2lh;
+  }
+</style>

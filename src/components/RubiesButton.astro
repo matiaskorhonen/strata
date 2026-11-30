@@ -1,0 +1,31 @@
+---
+// Opens and closes the sidebar with the Rubies (RubySidebar.astro).
+import Diamond from "@pictogrammers/memory-svg/svg/diamond.svg";
+
+type Props = Record<string, never>;
+---
+
+<button id="rubies-toggle" type="button" aria-label="Rubies" aria-controls="ruby-sidebar" aria-expanded="false" title="Rubies">
+  <Diamond aria-hidden="true" />
+</button>
+
+<style>
+  #rubies-toggle {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-left: 1ch;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--red);
+    cursor: pointer;
+  }
+  #rubies-toggle:hover,
+  #rubies-toggle[aria-expanded="true"] {
+    background: var(--background2);
+  }
+</style>

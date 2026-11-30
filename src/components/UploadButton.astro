@@ -37,9 +37,4 @@ type Props = Record<string, never>;
   #upload[hidden] {
     display: none;
   }
-  /* #disk's margin (DiskStatus.astro) puts both at the right, or this one
-     alone while it's hidden. */
-  :global(#disk[hidden]) + #upload {
-    margin-left: auto;
-  }
 </style>

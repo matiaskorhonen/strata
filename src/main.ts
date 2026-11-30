@@ -34,6 +34,7 @@ import { followKeyboard, showKeys, typedWithOption } from "./keys";
 import { type FetchLike, type NetworkSession, networkSiteKey, type SessionState, startSession, watchForExpiry } from "./network";
 import { showNetwork } from "./network-status";
 import { welcomeText } from "./rubies";
+import { showRubies } from "./ruby-sidebar";
 import { SerialBatcher } from "./serial-batcher";
 
 // The site root, where bios/ and images/ live (Astro's base, "/"). The page's
@@ -63,6 +64,11 @@ const term = new WTerm(find(document, "#terminal"), { core, cursorBlink: true })
 await term.init();
 followKeyboard();
 term.focus();
+showRubies({
+  toggle: find<HTMLButtonElement>(document, "#rubies-toggle"),
+  root: find(document, "#ruby-sidebar"),
+  focus: () => term.focus(),
+});
 
 const DIM = (text: string) => `\x1b[2m${text}\x1b[0m\r\n`;
 
